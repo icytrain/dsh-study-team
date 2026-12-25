@@ -17,7 +17,7 @@
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
 - v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
 - v1 由 `v1` 分支和 `v1.0.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
-- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.1`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
+- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.2`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
 - 不迁移或恢复 v1 executor Session，不兼容 v1 executor 标签或 pool。
 - 旧 `memory/` 不由插件迁移或清理，v2 不兼容旧 memory 文件结构。
 - 旧 `knowledge_base/` 由学习者备份后重新建立，v2 不兼容旧知识库格式。
@@ -44,7 +44,7 @@
 - 仍需实现正确的路径解析、错误报告、资源清理和状态隔离，这些属于正确性而非防注入。
 - 首版学习链路全文本传递，不支持把图片作为 `ContentBlock[]` 在 lead/helper/executor 之间传递。
 - 图片可在知识库构建阶段查看并转录为文字；无法可靠转录的内容必须记为缺口。
-- 首版 summarizer 与 explorer 串行执行，不开放并行优化。
+- summarizer 与 explorer 使用 DSH 原生并行批次；每回合最多两批检索，第二批只补充第一批成功结果暴露的新具体缺口。
 - 学科回合的 executor 回答由插件直出为 lead 回复（第 5.4 节），lead 不做二次推理。
 - 插件不提供物理删除 executor Session 的能力。
 
@@ -262,7 +262,8 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 
 ### 6.4 检索顺序与上下文优先级
 
-- 学科回合中 lead 必须先取相关记忆与相关历史，课程资料按需。
+- 学科回合第一批并行获取相关记忆与相关历史，课程资料按需同批获取；需要时再以增加的具体缺口为依据做第二批补充。
+- 第二批不得重复或扩大检索，不得用于重试失败调用；两批后即使仍有缺口也必须调用 executor。`list_executors` 不计入检索批次。
 - 多个来源内容冲突时，最新且成功获取的上下文优先。
 - 检索完成后 lead 才调用 executor。
 
@@ -309,7 +310,7 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 - 不再使用会被并发覆盖的 `childId → 单值 waiter`。
 - waiter 至少关联 child、请求和预期 turn，并有统一 abort/timeout/unload 清理。
 - 同名线程并发创建必须共用同一个创建过程或排队，不能重复创建。
-- 首版 lead 工具调用保持串行；内部设计不得依赖 DSH 默认 exclusive 来代替正确性。
+- Executor 调用保持串行；只读检索工具显式声明 DSH 并发安全，`ask_executor` 与 `close_executor` 保持 exclusive barrier，不依赖 DSH 默认 exclusive 来代替正确性。
 
 ### 7.3 LRU 与逻辑关闭
 
@@ -764,7 +765,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 知识库新格式与增量更新测试通过。
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
-- `main` 指向 v2.1.1；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
+- `main` 指向 v2.1.2；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
@@ -783,7 +784,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 
 ### 19.2 验证状态
 
-- 离线回归为 **104/104 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
+- 离线回归为 **105/105 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
 - 学习者已报告 GUI happy path 可用；停止生成、旧回合与内部空回合显示等完整 GUI 检查仍未全部记录，未使用 CUA。
 - 此前留下的测试记录和会话证据针对的是改动前的协议链路，不能作为本节变更已通过的证据。
 - 实际验证结果由 `docs/VERIFICATION.md` 统一记录。
@@ -799,3 +800,9 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 续写现在识别在线或持久日志中的未结束 turn，避免把 steer 错配到下一 turn 后永久等待；准入竞争下也接受更新的 turn。
 - Delivery 只重新排队真实学习者输入，不再把内部 settlement 通知反馈给 lead，避免额外空 completed turn。
 - 本轮新增对应可控异步回归；真实 GLM 与 GUI 验证记录不因本轮代码变化而自动扩大。
+
+### 19.5 v2.1.2 并行检索行为更新
+
+- `ask_summarizer`、`ask_explorer` 和 `list_executors` 显式声明 DSH 并发安全；`ask_executor` 与 `close_executor` 继续保持 exclusive。
+- 第一批强制并行获取历史与记忆，课程资料按需同批；第二批只补新具体缺口，不重复、不扩大、不重试失败调用，最多两批后必须委托 executor。
+- 两批上限属于 lead prompt 行为契约，不新增代码计数器或统一上下文工具；整批等待、部分成功、取消与容量处理沿用 DSH 和现有 helper 生命周期。

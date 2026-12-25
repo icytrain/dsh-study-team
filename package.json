@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-study-team",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "description": "A study-assistant team with isolated lead turns, brokered context, persistent executors, and shared learning memory.",
   "type": "module",

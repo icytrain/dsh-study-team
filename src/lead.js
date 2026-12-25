@@ -44,6 +44,7 @@ export function apply(ctx, rawConfig = {}) {
 
   ctx.tools.register(textTool({
     name: 'ask_summarizer',
+    isConcurrencySafe: () => true,
     description:
       'Retrieve relevant earlier real learner messages and lead final replies. The complete uncapped transcript is '
       + 'filtered by a one-shot summarizer; reasoning, tools, injections, and partial aborted replies are excluded.',
@@ -63,6 +64,7 @@ export function apply(ctx, rawConfig = {}) {
 
   ctx.tools.register(textTool({
     name: 'ask_explorer',
+    isConcurrencySafe: () => true,
     description:
       'Search lead-selected workspace roots read-only. Defaults to knowledge_base/ and memory/; explicit paths may '
       + 'name any existing directory inside the workspace. Returns excerpts with internal paths and source anchors.',
@@ -109,6 +111,7 @@ export function apply(ctx, rawConfig = {}) {
 
   ctx.tools.register(textTool({
     name: 'list_executors',
+    isConcurrencySafe: () => true,
     description: 'List active executor generations for this lead and workspace, most recently used first.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     async execute(_args, exec) {

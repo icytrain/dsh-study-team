@@ -76,7 +76,7 @@ Skill 会在完成前运行结构自检；如有无法识别的图片、页面�
 请解释广义积分的比较判别法，并用第 20 讲中的一个例子说明。
 ```
 
-Lead 会先获取相关记忆与历史，课程资料按需检索，然后把固定分节的 brief 交给一个 executor。Executor 的最终 Markdown 会原样成为 assistant 回复，不再由 lead 改写。
+Lead 会在第一批并行获取相关记忆与历史，课程资料按需同批检索；第一批出现新的具体缺口时，可再做一批针对性补充，最多两批。随后 Lead 把固定分节的 brief 交给一个 executor。Executor 的最终 Markdown 会原样成为 assistant 回复，不再由 lead 改写。
 
 同一主题继续提问即可复用 executor 线程，例如：
 

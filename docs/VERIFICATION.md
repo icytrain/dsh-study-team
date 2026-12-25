@@ -29,7 +29,7 @@ uv run --no-project tests/knowledge-base/run_tests.py
 
 Final results:
 
-- **104/104 core tests pass**.
+- **105/105 core tests pass**.
 - **24/24 knowledge-base tests pass**.
 - JavaScript entry points, integration runners, `package.json`, and locale JSON
   pass syntax parsing.
@@ -66,6 +66,16 @@ New direct-delivery coverage includes:
 - Regression coverage includes live open turns, persisted open turns, the
   newer-turn admission race, and the real claimed-plus-runtime-context listener
   chain with mixed settlement and learner messages.
+
+## v2.1.2 parallel retrieval update
+
+- `ask_summarizer`, `ask_explorer`, and `list_executors` declare
+  `isConcurrencySafe`; executor creation and close remain exclusive barriers.
+- The lead prompt requires a parallel first retrieval batch, allows one
+  gap-specific second batch, and forbids repeated, widened, or retry retrieval.
+- Registration tests verify the concurrency declarations. DSH's batch scheduler
+  provides overlapping dispatch, model-ordered results, and whole-batch waiting;
+  no separate real-model timing claim is added by this offline change.
 
 ## Real GLM initial and cold-resume verification
 

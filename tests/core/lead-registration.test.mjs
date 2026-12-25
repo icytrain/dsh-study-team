@@ -79,6 +79,21 @@ test('lead registers five tools, delivery/history-reset prepend pre-steps, and c
   }
 })
 
+test('retrieval tools join native parallel batches while execution remains exclusive', async () => {
+  const { ctx, tools, effects } = fakeContext(process.cwd())
+  apply(ctx)
+
+  for (const name of ['ask_summarizer', 'ask_explorer', 'list_executors']) {
+    const tool = tools.get(name)
+    assert.equal(typeof tool.isConcurrencySafe, 'function')
+    assert.equal(tool.isConcurrencySafe({}), true)
+  }
+  assert.equal(tools.get('ask_executor').isConcurrencySafe, undefined)
+  assert.equal(tools.get('close_executor').isConcurrencySafe, undefined)
+
+  await Promise.all(effects.map(effect => effect.disposer()))
+})
+
 test('lead rejects unknown configuration', () => {
   const { ctx } = fakeContext(process.cwd())
   assert.throws(() => apply(ctx, { unknown: true }), /unknown field/)
