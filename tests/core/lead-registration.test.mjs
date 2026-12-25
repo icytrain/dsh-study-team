@@ -94,6 +94,26 @@ test('retrieval tools join native parallel batches while execution remains exclu
   await Promise.all(effects.map(effect => effect.disposer()))
 })
 
+test('delivery pre-step registration waits for the loader to finish', async () => {
+  const { ctx, events, effects } = fakeContext(process.cwd())
+  const get = ctx.get
+  let finishLoader
+  const loaded = new Promise(resolve => { finishLoader = resolve })
+  ctx.get = key => key === 'loader' ? { await: () => loaded } : get(key)
+  const runtime = apply(ctx)
+  const preSteps = () => events.filter(entry => entry.event === 'agent/pre-step' && entry.options?.prepend === true)
+
+  assert.equal(preSteps().length, 1)
+  assert.equal(runtime.delivery.preStepRegistered, false)
+  finishLoader()
+  await loaded
+  await Promise.resolve()
+  assert.equal(preSteps().length, 2)
+  assert.equal(runtime.delivery.preStepRegistered, true)
+
+  await Promise.all(effects.map(effect => effect.disposer()))
+})
+
 test('lead rejects unknown configuration', () => {
   const { ctx } = fakeContext(process.cwd())
   assert.throws(() => apply(ctx, { unknown: true }), /unknown field/)

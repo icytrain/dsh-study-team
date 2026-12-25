@@ -7,14 +7,31 @@ function recordKey(agentId, turn) {
 
 /** Deliver one executor result as the lead turn's formal closing assistant message. */
 export class ExecutorDelivery {
-  constructor(ctx) {
+  constructor(ctx, { deferPreStep = false } = {}) {
     this.ctx = ctx
     this.records = new Map()
+    this.preStepRegistered = false
     this.closed = false
 
     ctx.on('agent/turn-stopping', async ({ agent, turn, signal }) => {
       if (!signal.aborted) await this.finalize(agent, turn)
     })
+    if (!deferPreStep) this.registerPreStep(ctx)
+    ctx.on('tools/result', (exec, result) => {
+      const agent = exec.agent
+      if (agent === undefined || exec.name !== 'ask_executor') return
+      for (const record of this.records.values()) {
+        if (record.agent.id === agent.id && record.callId === exec.callId
+          && (result.isError || result.concludesTurn !== true)) {
+          this.records.delete(recordKey(record.agent.id, record.turn))
+        }
+      }
+    })
+  }
+
+  registerPreStep(ctx) {
+    if (this.closed || this.preStepRegistered) return
+    this.preStepRegistered = true
     // Next-step input skips turn-stopping. Close through a model-less step here;
     // defer real learner steering, but never requeue helper/runtime notifications.
     ctx.on('agent/pre-step', async ({ agent, turn, signal }, next) => {
@@ -26,16 +43,6 @@ export class ExecutorDelivery {
       }
       return { ...decision, messages: [] }
     }, { prepend: true })
-    ctx.on('tools/result', (exec, result) => {
-      const agent = exec.agent
-      if (agent === undefined || exec.name !== 'ask_executor') return
-      for (const record of this.records.values()) {
-        if (record.agent.id === agent.id && record.callId === exec.callId
-          && (result.isError || result.concludesTurn !== true)) {
-          this.records.delete(recordKey(record.agent.id, record.turn))
-        }
-      }
-    })
   }
 
   async schedule(exec, result) {

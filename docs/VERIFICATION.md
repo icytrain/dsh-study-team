@@ -29,7 +29,7 @@ uv run --no-project tests/knowledge-base/run_tests.py
 
 Final results:
 
-- **105/105 core tests pass**.
+- **107/107 core tests pass**.
 - **24/24 knowledge-base tests pass**.
 - JavaScript entry points, integration runners, `package.json`, and locale JSON
   pass syntax parsing.
@@ -76,6 +76,15 @@ New direct-delivery coverage includes:
 - Registration tests verify the concurrency declarations. DSH's batch scheduler
   provides overlapping dispatch, model-ordered results, and whole-batch waiting;
   no separate real-model timing claim is added by this offline change.
+
+## v2.1.3 delivery listener ordering
+
+- A real continued-executor failure showed that an outer time-context listener
+  could refill an empty closing decision, causing another lead model step and a
+  second executor call whose answer was then rejected as a duplicate delivery.
+- Delivery now registers its prepended closing listener after loader completion,
+  keeping it outermost. Regression coverage checks loader ordering and an inner
+  listener that appends time-context after the delivery's downstream call.
 
 ## Real GLM initial and cold-resume verification
 

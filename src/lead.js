@@ -30,7 +30,7 @@ function requireAgent(exec) {
 export function apply(ctx, rawConfig = {}) {
   const config = resolveConfig(rawConfig)
   const permissions = new PermissionReconciler(ctx)
-  const delivery = new ExecutorDelivery(ctx)
+  const delivery = new ExecutorDelivery(ctx, { deferPreStep: true })
   const historyReset = new HistoryReset(ctx, {
     ownsChild: (leadId, childId) => permissions.ownsChild(leadId, childId),
   })
@@ -41,6 +41,18 @@ export function apply(ctx, rawConfig = {}) {
   const memory = new MemoryRuntime({ ctx, children, config })
   const broker = new ContextBroker({ ctx, children, config, memoryRuntime: memory })
   const executors = new ExecutorRuntime({ ctx, children, config })
+
+  // A prepended context listener can otherwise append time/system context after
+  // delivery returns an empty closing decision, waking the model again. Register
+  // after loader completion so this closing listener remains outermost.
+  const loader = ctx.get('loader')
+  if (typeof loader?.await !== 'function') {
+    delivery.registerPreStep(ctx)
+  } else {
+    void loader.await().then(() => delivery.registerPreStep(ctx)).catch(error => {
+      ctx.logger?.warn?.(`study-team: could not register ordered executor delivery (${error})`)
+    })
+  }
 
   ctx.tools.register(textTool({
     name: 'ask_summarizer',

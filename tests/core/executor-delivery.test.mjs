@@ -104,6 +104,27 @@ test('continuation-notice pre-step closes with empty messages and no model call'
   assert.equal(h.events.filter(event => event.type === 'assistant/message').length, 1)
 })
 
+test('delivery empties context appended by an inner pre-step listener', async t => {
+  const h = fixture('answer without another model call')
+  t.after(() => h.delivery.dispose())
+  await h.delivery.schedule(h.exec, h.result)
+  acceptTool(h)
+  const notice = { role: 'user', source: { kind: 'subagent-settled', senderSessionId: 'child-1' }, content: [] }
+  const time = { role: 'user', source: { kind: 'time-context' }, content: [{ type: 'text', text: 'clock' }] }
+  const payload = { agent: h.agent, messages: [notice], turn: 3, step: 3, signal: h.exec.signal }
+  const timeListener = async (_payload, next) => {
+    const decision = await next()
+    return { ...decision, messages: [...decision.messages, time] }
+  }
+  const decision = await h.listeners.preStep[0].listener(
+    payload,
+    () => timeListener(payload, async () => ({ kind: 'enter', messages: [notice] })),
+  )
+  assert.deepEqual(decision.messages, [])
+  assert.deepEqual(h.followups, [])
+  assert.equal(h.events.filter(event => event.type === 'assistant/message').length, 1)
+})
+
 test('real steering is deferred to the next learner turn without another lead step', async t => {
   const h = fixture('executor answer')
   t.after(() => h.delivery.dispose())

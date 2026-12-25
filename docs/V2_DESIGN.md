@@ -17,7 +17,7 @@
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
 - v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
 - v1 由 `v1` 分支和 `v1.0.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
-- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.2`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
+- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.3`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
 - 不迁移或恢复 v1 executor Session，不兼容 v1 executor 标签或 pool。
 - 旧 `memory/` 不由插件迁移或清理，v2 不兼容旧 memory 文件结构。
 - 旧 `knowledge_base/` 由学习者备份后重新建立，v2 不兼容旧知识库格式。
@@ -222,6 +222,7 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 - lead 不再进行第二次推理：不流式转发 executor 文本，不在回答前加路由头或来源说明，不改写、不总结、不补充。
 - 一次 `ask_executor` 的成功结果恰好追加一次正式回复。重复或迟到的事件不得产生第二条回复，也不得触发额外的 lead turn。
 - GUI、summarizer 看到的历史和 memory 的输入共用这一条回复。
+- closing pre-step 在 loader 完成后注册，确保它位于 time-context 等其他 prepend listener 外层；否则外层 listener 可能在空交付决策后重新追加消息，使 lead 再次调用模型。
 
 ### 5.5 失败、取消与空输出
 
@@ -765,7 +766,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 知识库新格式与增量更新测试通过。
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
-- `main` 指向 v2.1.2；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
+- `main` 指向 v2.1.3；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
@@ -784,7 +785,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 
 ### 19.2 验证状态
 
-- 离线回归为 **105/105 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
+- 离线回归为 **107/107 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
 - 学习者已报告 GUI happy path 可用；停止生成、旧回合与内部空回合显示等完整 GUI 检查仍未全部记录，未使用 CUA。
 - 此前留下的测试记录和会话证据针对的是改动前的协议链路，不能作为本节变更已通过的证据。
 - 实际验证结果由 `docs/VERIFICATION.md` 统一记录。
@@ -806,3 +807,8 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - `ask_summarizer`、`ask_explorer` 和 `list_executors` 显式声明 DSH 并发安全；`ask_executor` 与 `close_executor` 继续保持 exclusive。
 - 第一批强制并行获取历史与记忆，课程资料按需同批；第二批只补新具体缺口，不重复、不扩大、不重试失败调用，最多两批后必须委托 executor。
 - 两批上限属于 lead prompt 行为契约，不新增代码计数器或统一上下文工具；整批等待、部分成功、取消与容量处理沿用 DSH 和现有 helper 生命周期。
+
+### 19.6 v2.1.3 交付监听器顺序修复
+
+- 实机会话证实：time-context 可在 Delivery 返回空 closing decision 后再次追加消息，使 lead 在同一学习者 turn 中再次检索并调用第二次 executor，第二份答案随后被单回合交付限制拒绝。
+- Delivery 的 pre-step 改为等待 loader 完成后注册，确保 closing decision 在最外层仍为空；新增 loader 顺序与内层 time-context 追加消息的回归覆盖。
