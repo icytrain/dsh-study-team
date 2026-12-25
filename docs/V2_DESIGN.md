@@ -17,7 +17,7 @@
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
 - v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
 - v1 由 `v1` 分支和 `v1.0.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
-- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.3`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
+- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.4`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
 - 不迁移或恢复 v1 executor Session，不兼容 v1 executor 标签或 pool。
 - 旧 `memory/` 不由插件迁移或清理，v2 不兼容旧 memory 文件结构。
 - 旧 `knowledge_base/` 由学习者备份后重新建立，v2 不兼容旧知识库格式。
@@ -766,7 +766,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 知识库新格式与增量更新测试通过。
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
-- `main` 指向 v2.1.3；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
+- `main` 指向 v2.1.4；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
@@ -812,3 +812,8 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 
 - 实机会话证实：time-context 可在 Delivery 返回空 closing decision 后再次追加消息，使 lead 在同一学习者 turn 中再次检索并调用第二次 executor，第二份答案随后被单回合交付限制拒绝。
 - Delivery 的 pre-step 改为等待 loader 完成后注册，确保 closing decision 在最外层仍为空；新增 loader 顺序与内层 time-context 追加消息的回归覆盖。
+
+### 19.7 v2.1.4 公开发布许可证
+
+- 采用 MIT + NO CLAUDE License（MITNC-1.0），版权人为 raincity；该许可证属于 source-available，不是 OSI 定义的开源许可证。
+- `package.json` 使用 `LicenseRef-MITNC-1.0`，并将 `LICENSE` 纳入发布文件。

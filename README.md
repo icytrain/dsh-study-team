@@ -140,3 +140,7 @@ uv run --no-project tests/knowledge-base/run_tests.py
 - [设计与行为契约](docs/V2_DESIGN.md)
 - [验证记录](docs/VERIFICATION.md)
 - [插件展示简介](docs/DETAIL.md)
+
+## 许可证
+
+本项目采用 **MIT + NO CLAUDE License（MITNC-1.0）**，属于 source-available 许可证，不是 OSI 定义的开源许可证。完整条款见 [LICENSE](LICENSE)。
