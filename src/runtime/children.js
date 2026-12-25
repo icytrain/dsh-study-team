@@ -1,0 +1,285 @@
+import { ChildResultError, HelperTimeoutError, StudyTeamError } from './errors.js'
+import { abortError, errorText, makeId, textOf, throwIfAborted } from './utils.js'
+
+function appended(event) {
+  return event.surfaceOp === undefined || event.surfaceOp === 'append'
+}
+
+function stopReasonOf(reason) {
+  switch (reason?.kind) {
+    case 'completed': return 'completed'
+    case 'aborted':
+    case 'interrupted': return 'aborted'
+    case 'max-tokens': return 'max-tokens'
+    case 'blocked': return 'refusal'
+    default: return 'error'
+  }
+}
+
+/** Shared initial/continuation lifecycle with explicit cancellation ownership. */
+export class ChildRuntime {
+  constructor(ctx, hooks = {}) {
+    this.ctx = ctx
+    this.hooks = hooks
+    this.activations = new Map()
+    this.waiters = new Map()
+    this.folds = new Map()
+    this.resumed = new Map()
+    this.closed = false
+  }
+
+  assertOpen() {
+    if (this.closed) throw new StudyTeamError('study-team child runtime is disposed', { code: 'RUNTIME_DISPOSED' })
+  }
+
+  async run(spec) {
+    this.assertOpen()
+    throwIfAborted(spec.signal)
+    const controller = new AbortController()
+    const requestId = makeId('activation')
+    let timedOut = false
+    let activation
+    let requestDispose
+    let primaryError
+    const abortFromCaller = () => controller.abort(spec.signal.reason)
+    if (spec.signal?.aborted) abortFromCaller()
+    else spec.signal?.addEventListener('abort', abortFromCaller, { once: true })
+    const timer = spec.timeoutMs === undefined ? undefined : setTimeout(() => {
+      timedOut = true
+      controller.abort(new HelperTimeoutError(spec.label, spec.timeoutMs))
+    }, spec.timeoutMs)
+    timer?.unref?.()
+
+    try {
+      activation = await this.ctx.subagents.startActivation({
+        provider: 'spawn',
+        label: spec.label,
+        agentPreset: spec.preset,
+        prompt: [{ type: 'text', text: spec.prompt }],
+        parent: spec.parent,
+        cwd: spec.cwd,
+        signal: controller.signal,
+        delivery: 'caller',
+      })
+      let disposePromise
+      requestDispose = () => {
+        if (disposePromise === undefined) disposePromise = Promise.resolve().then(() => activation.dispose())
+        return disposePromise
+      }
+      const cancellation = new Promise((_, reject) => {
+        const abort = () => {
+          reject(controller.signal.reason ?? abortError())
+          void requestDispose().catch(error => {
+            this.ctx.logger?.warn?.(`study-team: activation cancellation failed (${errorText(error)})`)
+          })
+        }
+        controller.signal.addEventListener('abort', abort, { once: true })
+        if (controller.signal.aborted) abort()
+        requestDispose.abortListener = abort
+      })
+      const resultPromise = Promise.race([activation.result, cancellation])
+      this.assertOpen()
+      const record = { activation, controller, parent: spec.parent, childId: activation.childId, requestDispose }
+      this.activations.set(requestId, record)
+      await this.hooks.trackChild?.({
+        parent: spec.parent,
+        childId: activation.childId,
+        persistent: spec.persistent === true,
+      })
+      const result = await resultPromise
+      if (result?.stopReason !== 'completed') throw new ChildResultError(spec.label, result, activation.childId)
+      const text = textOf(result.output)
+      if (text.length === 0) {
+        throw new ChildResultError(spec.label, {
+          stopReason: 'error',
+          diagnostic: 'completed without a non-empty text answer',
+          output: result.output,
+        }, activation.childId)
+      }
+      return { text, childId: activation.childId }
+    } catch (error) {
+      primaryError = error
+      if (timedOut) throw new HelperTimeoutError(spec.label, spec.timeoutMs, { cause: error })
+      if (spec.signal?.aborted || this.closed) throw abortError()
+      throw error
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      spec.signal?.removeEventListener('abort', abortFromCaller)
+      if (requestDispose?.abortListener) controller.signal.removeEventListener('abort', requestDispose.abortListener)
+      this.activations.delete(requestId)
+      if (activation !== undefined) {
+        try {
+          await requestDispose()
+        } catch (error) {
+          if (primaryError === undefined) throw error
+          this.ctx.logger?.warn?.(`study-team: activation cleanup failed (${errorText(error)})`)
+        } finally {
+          if (spec.persistent !== true) {
+            await this.hooks.untrackChild?.({ childId: activation.childId })
+          }
+        }
+      }
+    }
+  }
+
+  async ensureLive(childId, signal) {
+    const existing = this.ctx.agents.get(childId)
+    if (existing !== undefined) return existing
+    const handle = await this.ctx.agents.resume({ resumeSessionId: childId, signal })
+    this.resumed.set(childId, handle)
+    return handle.agent
+  }
+
+  async continue(spec) {
+    this.assertOpen()
+    throwIfAborted(spec.signal)
+    if (this.waiters.has(spec.childId)) {
+      throw new StudyTeamError(`executor ${spec.childId} already has a pending continuation`, {
+        code: 'CHILD_BUSY',
+        childId: spec.childId,
+      })
+    }
+    const child = await this.ensureLive(spec.childId, spec.signal)
+    this.assertOpen()
+    await this.hooks.trackChild?.({ parent: spec.parent, childId: spec.childId, persistent: true })
+    const expectedTurn = this.ctx.agents.turnBoundaryOf(child.session).lastTurn + 1
+    const requestId = makeId('continuation')
+    let waiter
+    const answer = new Promise((resolve, reject) => {
+      waiter = {
+        requestId,
+        childId: spec.childId,
+        parent: spec.parent,
+        expectedTurn,
+        accepted: false,
+        interrupted: false,
+        settled: false,
+        resolve,
+        reject,
+      }
+    })
+    this.waiters.set(spec.childId, waiter)
+    this.folds.set(spec.childId, { turn: expectedTurn, reply: '' })
+
+    const abort = () => {
+      if (waiter.accepted && !waiter.interrupted) {
+        waiter.interrupted = true
+        try {
+          this.ctx.subagents.interrupt(spec.childId, { kind: 'ancestor', agent: spec.parent })
+        } catch (error) {
+          this.ctx.logger?.warn?.(`study-team: could not interrupt ${spec.childId} (${errorText(error)})`)
+        }
+      }
+      if (!waiter.settled) this.settle(waiter, abortError())
+    }
+    if (spec.signal?.aborted) abort()
+    else spec.signal?.addEventListener('abort', abort, { once: true })
+
+    try {
+      if (!waiter.settled) {
+        try {
+          await this.ctx.subagents.sendMessage(
+            spec.parent,
+            spec.childId,
+            [{ type: 'text', text: spec.prompt }],
+            { signal: spec.signal },
+          )
+          waiter.accepted = true
+          if (spec.signal?.aborted) abort()
+        } catch (error) {
+          this.settle(waiter, error)
+        }
+      }
+      return await answer
+    } finally {
+      spec.signal?.removeEventListener('abort', abort)
+      if (this.waiters.get(spec.childId) === waiter) this.waiters.delete(spec.childId)
+      if (this.folds.get(spec.childId)?.turn === expectedTurn) this.folds.delete(spec.childId)
+    }
+  }
+
+  settle(waiter, error, value) {
+    if (waiter.settled) return
+    waiter.settled = true
+    if (this.waiters.get(waiter.childId) === waiter) this.waiters.delete(waiter.childId)
+    if (error !== undefined) waiter.reject(error)
+    else waiter.resolve(value)
+  }
+
+  onSessionEvent(session, event) {
+    const waiter = this.waiters.get(session.id)
+    if (waiter === undefined) return
+    const expectedTurn = waiter.expectedTurn
+    if (event.type === 'turn/start' && event.data.turn === expectedTurn) {
+      this.folds.set(session.id, { turn: expectedTurn, reply: '' })
+      return
+    }
+    if (event.type === 'assistant/message' && event.data?.turn === expectedTurn && appended(event)) {
+      const fold = this.folds.get(session.id) ?? { turn: expectedTurn, reply: '' }
+      const text = textOf(event.data.message?.content)
+      if (text.length > 0) fold.reply = text
+      this.folds.set(session.id, fold)
+      return
+    }
+    if (event.type !== 'turn/end' || event.data?.turn !== expectedTurn) return
+    const stopReason = stopReasonOf(event.data.reason)
+    const text = this.folds.get(session.id)?.reply ?? ''
+    if (stopReason === 'completed' && text.length > 0) {
+      this.settle(waiter, undefined, { text, childId: waiter.childId })
+      return
+    }
+    this.settle(waiter, new ChildResultError('executor continuation', {
+      stopReason,
+      diagnostic: stopReason === 'completed' ? 'completed without a non-empty text answer' : undefined,
+      output: text.length > 0 ? [{ type: 'text', text }] : [],
+    }, waiter.childId))
+  }
+
+  async release(childId, parent) {
+    const child = this.ctx.agents.get(childId)
+    if (child !== undefined && parent !== undefined) {
+      try {
+        this.ctx.subagents.interrupt(childId, { kind: 'ancestor', agent: parent })
+      } catch {
+        // The child may already be idle or leaving the registry.
+      }
+    }
+    const handle = this.resumed.get(childId)
+    this.resumed.delete(childId)
+    if (handle !== undefined) await handle.dispose()
+    await this.hooks.untrackChild?.({ childId })
+  }
+
+  async dispose() {
+    if (this.closed) return
+    this.closed = true
+    const pending = []
+    for (const { controller, requestDispose } of this.activations.values()) {
+      if (!controller.signal.aborted) controller.abort(abortError('study-team plugin was unloaded'))
+      pending.push(requestDispose())
+    }
+    this.activations.clear()
+    for (const waiter of [...this.waiters.values()]) {
+      if (waiter.accepted) {
+        try {
+          this.ctx.subagents.interrupt(waiter.childId, { kind: 'ancestor', agent: waiter.parent })
+        } catch {
+          // Teardown continues with the remaining children.
+        }
+      }
+      this.settle(waiter, abortError('study-team plugin was unloaded'))
+    }
+    this.waiters.clear()
+    this.folds.clear()
+    for (const handle of this.resumed.values()) {
+      pending.push(Promise.resolve().then(() => handle.dispose()))
+    }
+    this.resumed.clear()
+    const results = await Promise.allSettled(pending)
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.ctx.logger?.warn?.(`study-team: child cleanup failed (${errorText(result.reason)})`)
+      }
+    }
+  }
+}

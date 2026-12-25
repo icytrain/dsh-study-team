@@ -1,0 +1,38 @@
+{
+  "name": "@local/dsh-study-team",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A study-assistant team with isolated lead turns, brokered context, persistent executors, and shared learning memory.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/core && uv run --no-project tests/knowledge-base/run_tests.py",
+    "test:core": "node --test tests/core",
+    "test:kb": "uv run --no-project tests/knowledge-base/run_tests.py"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./lead": "./src/lead.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "skills",
+    "tests",
+    "icon.svg",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "license": "LicenseRef-MITNC-1.0",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

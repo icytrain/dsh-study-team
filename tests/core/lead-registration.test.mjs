@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+
+import { apply, inject, name } from '../../src/lead.js'
+
+function fakeContext(workspace) {
+  const tools = new Map()
+  const events = []
+  const effects = []
+  const ctx = {
+    tools: { register: definition => tools.set(definition.name, definition) },
+    agents: {
+      get: () => undefined,
+      resume: async () => { throw new Error('not needed') },
+      turnBoundaryOf: () => ({ lastTurn: 1 }),
+    },
+    subagents: {},
+    logger: { warn: () => {} },
+    on: (event, listener, options) => events.push({ event, listener, options }),
+    effect: (factory, label) => effects.push({ disposer: factory(), label }),
+    get: key => {
+      if (key === 'workingDirectory') return { get: () => workspace }
+      if (key === 'agentPresets') return { presetForSession: () => 'study-lead' }
+      if (key === 'fs') return {}
+      if (key === 'sandboxPolicy') return {}
+      if (key === 'approval') return {}
+      return undefined
+    },
+  }
+  return { ctx, tools, events, effects }
+}
+
+test('lead registers five tools, prepend history reset, and global session listener', async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'study-lead-registration-'))
+  try {
+    const { ctx, tools, events, effects } = fakeContext(workspace)
+    const runtime = apply(ctx)
+    assert.equal(name, 'study-team-lead-v2')
+    assert.ok(inject.includes('subagents'))
+    assert.deepEqual([...tools.keys()], [
+      'ask_summarizer', 'ask_explorer', 'ask_executor', 'list_executors', 'close_executor',
+    ])
+    for (const definition of tools.values()) {
+      assert.equal(definition.host, 'independent')
+      assert.equal(definition.parameters.type, 'object')
+      assert.equal(typeof definition.output.render, 'function')
+    }
+    assert.ok(events.some(entry => entry.event === 'agent/pre-step' && entry.options?.prepend === true))
+    assert.ok(events.some(entry => entry.event === 'session/event' && entry.options?.global === true))
+    assert.ok(runtime.historyReset)
+
+    const agent = {
+      id: 'lead-1',
+      session: { id: 'lead-1', header: { cwd: workspace }, readEvents: async () => [] },
+    }
+    const exec = { agent, signal: new AbortController().signal }
+    assert.match(await tools.get('ask_summarizer').execute({ request: 'anything' }, exec), /No earlier conversation/)
+    assert.match(await tools.get('list_executors').execute({}, exec), /No active executor/)
+    assert.match(await tools.get('close_executor').execute({ executor: 'missing' }, exec), /No active executor/)
+
+    await Promise.all(effects.map(effect => effect.disposer()))
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('lead rejects unknown configuration', () => {
+  const { ctx } = fakeContext(process.cwd())
+  assert.throws(() => apply(ctx, { unknown: true }), /unknown field/)
+})

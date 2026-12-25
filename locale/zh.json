@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "学习助教 agent presets",
+    "description": "提供五个重新设计的学习助教 preset：每轮隔离的主代理、历史摘要、资料检索、可持续执行代理，以及跨主对话共享的增量学习记忆。",
+    "detail": "docs/DETAIL.md"
+  }
+}

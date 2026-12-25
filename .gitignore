@@ -1,0 +1,12 @@
+node_modules/
+.tmp/
+/.study-scratch/
+/.study-team/
+/knowledge_base/
+/memory/
+*.log
+__pycache__/
+*.pyc
+.spikes/**/tmp*/
+.spikes/**/out/
+.spikes/cancellation/vendor/

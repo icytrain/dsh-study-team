@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Study team agent presets",
+    "description": "Adds five redesigned study presets with isolated lead turns, brokered retrieval, persistent executors, and shared incremental learning memory.",
+    "detail": "docs/DETAIL.md"
+  }
+}
