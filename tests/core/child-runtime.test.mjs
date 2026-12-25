@@ -13,6 +13,7 @@ function baseContext(overrides = {}) {
   return {
     subagents: {},
     agents: { get: () => undefined },
+    get: () => undefined,
     logger: { warn: () => {} },
     ...overrides,
   }
@@ -144,16 +145,53 @@ test('accepted continuation abort interrupts the same child and rejects without 
   assert.equal(interruptions[0].authority.agent, parent)
 })
 
-test('runtime unload rejects continuation, disposes resumed children, and rejects new work', async () => {
+test('runtime unload interrupts an accepted offline continuation without generic agent resume', async () => {
   const accepted = deferred()
-  const child = { id: 'child-1', session: { id: 'child-1', header: {} } }
   let disposed = 0
+  let resumed = 0
+  let interrupted = 0
   const ctx = baseContext({
     agents: {
       get: () => undefined,
-      resume: async () => ({ agent: child, dispose: async () => { disposed += 1 } }),
+      resume: async () => { resumed += 1; return { agent: {}, dispose: async () => { disposed += 1 } } },
       turnBoundaryOf: () => ({ lastTurn: 1 }),
     },
+    subagents: {
+      sendMessage: async () => { accepted.resolve(); return 'message-1' },
+      interrupt: () => { interrupted += 1 },
+    },
+  })
+  const runtime = new ChildRuntime(ctx)
+  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: new AbortController().signal })
+  await accepted.promise
+  await Promise.resolve()
+  await runtime.dispose()
+  await assert.rejects(pending, error => error.name === 'AbortError')
+  assert.deepEqual([resumed, disposed, interrupted], [0, 0, 1])
+  await assert.rejects(
+    runtime.continue({ parent, childId: 'child-1', prompt: 'later', signal: new AbortController().signal }),
+    error => error.code === 'RUNTIME_DISPOSED',
+  )
+})
+
+test('offline continuation derives the next turn from a read-only session query', async () => {
+  const accepted = deferred()
+  let resumed = 0
+  const ctx = baseContext({
+    agents: {
+      get: () => undefined,
+      resume: async () => { resumed += 1; throw new Error('generic resume must not be used') },
+      turnBoundaryOf: () => ({ lastTurn: 1 }),
+    },
+    get: key => key === 'sessionQuery' ? {
+      readSession: async () => ({
+        session: { id: 'child-1' },
+        events: [
+          { type: 'turn/start', data: { turn: 1 } },
+          { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+        ],
+      }),
+    } : undefined,
     subagents: {
       sendMessage: async () => { accepted.resolve(); return 'message-1' },
       interrupt: () => {},
@@ -162,11 +200,12 @@ test('runtime unload rejects continuation, disposes resumed children, and reject
   const runtime = new ChildRuntime(ctx)
   const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: new AbortController().signal })
   await accepted.promise
-  await runtime.dispose()
-  await assert.rejects(pending, error => error.name === 'AbortError')
-  assert.equal(disposed, 1)
-  await assert.rejects(
-    runtime.continue({ parent, childId: 'child-1', prompt: 'later', signal: new AbortController().signal }),
-    error => error.code === 'RUNTIME_DISPOSED',
-  )
+  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/start', data: { turn: 2 } })
+  runtime.onSessionEvent({ id: 'child-1' }, {
+    type: 'assistant/message', surfaceOp: 'append',
+    data: { turn: 2, message: { content: [{ type: 'text', text: 'offline continued' }] } },
+  })
+  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  assert.equal((await pending).text, 'offline continued')
+  assert.equal(resumed, 0)
 })

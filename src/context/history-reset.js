@@ -13,10 +13,12 @@ export class HistoryReset {
       if (!this.isLead(agent.session)) return next()
       const remaining = messages.filter(message => {
         const source = message.source
-        return source?.kind !== 'subagent-settled'
-          || !this.ownsChild(agent.id, source.senderSessionId)
+        // Continuations settle as subagent-settled; one-shot helpers can instead
+        // deliver their internal result as agent-message. Neither is learner input.
+        const internal = source?.kind === 'subagent-settled' || source?.kind === 'agent-message'
+        return !internal || !this.ownsChild(agent.id, source.senderSessionId)
       })
-      if (remaining.length === 0 && messages.length > 0) return { kind: 'reject' }
+      if (step === 1 && remaining.length === 0 && messages.length > 0) return { kind: 'reject' }
       if (step === 1) this.hideEarlier(agent.session, turn, step)
       const decision = await next()
       return remaining.length === messages.length || decision.kind !== 'enter'

@@ -42,7 +42,7 @@ node --test tests/core
 uv run --no-project tests/knowledge-base/run_tests.py
 ```
 
-The current suite covers 94 core checks and 24 knowledge-base checks. See
+The current suite covers 102 core checks and 24 knowledge-base checks. See
 [docs/VERIFICATION.md](docs/VERIFICATION.md) for the technical-gate evidence and
 remaining live acceptance work. Installation requires a fresh DSH session; the
 formal verification plan includes a full DSH restart.

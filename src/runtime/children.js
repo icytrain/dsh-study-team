@@ -24,7 +24,6 @@ export class ChildRuntime {
     this.activations = new Map()
     this.waiters = new Map()
     this.folds = new Map()
-    this.resumed = new Map()
     this.closed = false
   }
 
@@ -122,12 +121,17 @@ export class ChildRuntime {
     }
   }
 
-  async ensureLive(childId, signal) {
-    const existing = this.ctx.agents.get(childId)
-    if (existing !== undefined) return existing
-    const handle = await this.ctx.agents.resume({ resumeSessionId: childId, signal })
-    this.resumed.set(childId, handle)
-    return handle.agent
+  async expectedTurnOf(childId) {
+    const live = this.ctx.agents.get(childId)
+    if (live !== undefined) return this.ctx.agents.turnBoundaryOf(live.session).lastTurn + 1
+    const query = this.ctx.get('sessionQuery')
+    if (query === undefined) return undefined
+    const snapshot = await query.readSession(childId)
+    let last = 0
+    for (const event of snapshot.events ?? []) {
+      if (event.type === 'turn/start' || event.type === 'turn/end') last = Math.max(last, event.data.turn)
+    }
+    return last + 1
   }
 
   async continue(spec) {
@@ -139,10 +143,9 @@ export class ChildRuntime {
         childId: spec.childId,
       })
     }
-    const child = await this.ensureLive(spec.childId, spec.signal)
-    this.assertOpen()
     await this.hooks.trackChild?.({ parent: spec.parent, childId: spec.childId, persistent: true })
-    const expectedTurn = this.ctx.agents.turnBoundaryOf(child.session).lastTurn + 1
+    const expectedTurn = await this.expectedTurnOf(spec.childId)
+    this.assertOpen()
     const requestId = makeId('continuation')
     let waiter
     const answer = new Promise((resolve, reject) => {
@@ -194,7 +197,7 @@ export class ChildRuntime {
     } finally {
       spec.signal?.removeEventListener('abort', abort)
       if (this.waiters.get(spec.childId) === waiter) this.waiters.delete(spec.childId)
-      if (this.folds.get(spec.childId)?.turn === expectedTurn) this.folds.delete(spec.childId)
+      if (this.folds.get(spec.childId)?.turn === waiter.expectedTurn) this.folds.delete(spec.childId)
     }
   }
 
@@ -209,11 +212,13 @@ export class ChildRuntime {
   onSessionEvent(session, event) {
     const waiter = this.waiters.get(session.id)
     if (waiter === undefined) return
-    const expectedTurn = waiter.expectedTurn
-    if (event.type === 'turn/start' && event.data.turn === expectedTurn) {
-      this.folds.set(session.id, { turn: expectedTurn, reply: '' })
+    if (event.type === 'turn/start' && (waiter.expectedTurn === undefined || event.data.turn === waiter.expectedTurn)) {
+      waiter.expectedTurn = event.data.turn
+      this.folds.set(session.id, { turn: event.data.turn, reply: '' })
       return
     }
+    const expectedTurn = waiter.expectedTurn
+    if (expectedTurn === undefined) return
     if (event.type === 'assistant/message' && event.data?.turn === expectedTurn && appended(event)) {
       const fold = this.folds.get(session.id) ?? { turn: expectedTurn, reply: '' }
       const text = textOf(event.data.message?.content)
@@ -244,9 +249,6 @@ export class ChildRuntime {
         // The child may already be idle or leaving the registry.
       }
     }
-    const handle = this.resumed.get(childId)
-    this.resumed.delete(childId)
-    if (handle !== undefined) await handle.dispose()
     await this.hooks.untrackChild?.({ childId })
   }
 
@@ -271,10 +273,6 @@ export class ChildRuntime {
     }
     this.waiters.clear()
     this.folds.clear()
-    for (const handle of this.resumed.values()) {
-      pending.push(Promise.resolve().then(() => handle.dispose()))
-    }
-    this.resumed.clear()
     const results = await Promise.allSettled(pending)
     for (const result of results) {
       if (result.status === 'rejected') {

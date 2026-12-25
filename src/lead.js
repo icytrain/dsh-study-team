@@ -7,7 +7,7 @@ import { ChildRuntime } from './runtime/children.js'
 import { PermissionReconciler } from './runtime/permissions.js'
 
 export const name = 'study-team-lead-v2'
-export const inject = ['tools', 'subagents', 'agents', 'fs', 'sandboxPolicy', 'approval']
+export const inject = ['tools', 'subagents', 'agents', 'fs', 'sandboxPolicy', 'approval', 'sessionQuery']
 
 function textTool(definition) {
   return {

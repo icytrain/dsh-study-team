@@ -49,6 +49,12 @@ async function harness(t, options = {}) {
   const ctx = {
     get: key => key === 'workingDirectory' ? { get: () => workspace } : undefined,
     agents: { get: () => undefined },
+    sessionQuery: {
+      readSession: async childId => ({
+        session: { cwd: workspace, agentPreset: 'study-executor' },
+        events: [],
+      }),
+    },
     subagents: {
       listDescendants: async () => (options.descendants ?? [
         { kind: 'child', id: 'child-1', mode: 'continuable', label: 'study answer v2: integrals' },
@@ -72,6 +78,9 @@ test('initial answer creates one persistent generation', async t => {
   assert.equal(result.text, '积分答案')
   assert.equal(result.route, 'new')
   assert.equal(result.entry.generation, 1)
+  assert.match(h.calls.runs[0].prompt, /Your scratch directory:/)
+  assert.ok(h.calls.runs[0].prompt.includes(result.entry.scratchDir))
+  assert.ok(h.calls.runs[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')))
   assert.equal((await h.runtime.list(h.agent)).length, 1)
 })
 
@@ -107,12 +116,32 @@ test('an existing generation continues after cwd/preset/catalog validation', asy
   assert.equal(result.route, 'continued')
   assert.equal(h.calls.runs.length, 1)
   assert.equal(h.calls.continuations[0].childId, 'child-1')
+  assert.ok(h.calls.continuations[0].prompt.includes(result.entry.scratchDir))
+  assert.ok(h.calls.continuations[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')))
 })
 
 test('cold recovery failure removes active routing and a later explicit call creates generation two', async t => {
   const h = await harness(t, { runs: [answer('first'), answer('replacement')] })
   await h.runtime.ask(h.agent, { executor: 'integrals', brief: 'first' }, new AbortController().signal)
   h.runtime.ctx.subagents.listDescendants = async () => []
+  await assert.rejects(
+    h.runtime.ask(h.agent, { executor: 'integrals', brief: 'again' }, new AbortController().signal),
+    error => error.code === 'EXECUTOR_UNAVAILABLE',
+  )
+  assert.equal((await h.runtime.list(h.agent)).length, 0)
+  const replacement = await h.runtime.ask(h.agent, { executor: 'integrals', brief: 'new' }, new AbortController().signal)
+  assert.equal(replacement.entry.generation, 2)
+  assert.equal(replacement.reason, 'unavailable')
+})
+
+test('a missing persisted child session marks the generation unavailable before rebuilding', async t => {
+  const h = await harness(t, { runs: [answer('first'), answer('replacement')] })
+  await h.runtime.ask(h.agent, { executor: 'integrals', brief: 'first' }, new AbortController().signal)
+  h.runtime.ctx.sessionQuery.readSession = async () => {
+    const error = new Error('missing child session')
+    error.code = 'SESSION_QUERY_SESSION_NOT_FOUND'
+    throw error
+  }
   await assert.rejects(
     h.runtime.ask(h.agent, { executor: 'integrals', brief: 'again' }, new AbortController().signal),
     error => error.code === 'EXECUTOR_UNAVAILABLE',

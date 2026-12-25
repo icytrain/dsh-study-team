@@ -74,7 +74,9 @@ export class MemoryRuntime {
     if (fold === undefined) return
     if (event.type === 'user/message' && appended(event) && event.data?.source?.kind === 'user') {
       const text = textOf(event.data.content)
-      if (text.length > 0) fold.prompts.push({ id: event.data.id ?? null, text, at: event.time })
+      if (text.length > 0) {
+        fold.prompts.push({ id: event.data.id ?? null, text, at: typeof event.time === 'number' ? event.time : null })
+      }
       return
     }
     if (event.type === 'assistant/message' && appended(event) && event.data?.turn === fold.turn) {
@@ -85,7 +87,7 @@ export class MemoryRuntime {
     if (event.type !== 'turn/end' || event.data?.turn !== fold.turn) return
     this.turns.delete(session.id)
     const kind = event.data.reason?.kind
-    if (kind === 'aborted') {
+    if (kind === 'aborted' || kind === 'interrupted') {
       void this.persistAborted(session.id, fold).catch(error => {
         this.ctx.logger?.warn?.(`study-team: could not persist aborted learner message (${errorText(error)})`)
       })
@@ -93,7 +95,7 @@ export class MemoryRuntime {
     }
     if (kind !== 'completed' || fold.prompts.length === 0 || fold.reply.length === 0) return
     const agent = this.ctx.agents.get(session.id)
-    if (agent === undefined || agent.session !== session) return
+    if (agent === undefined || agent.session.id !== session.id) return
     this.schedule(agent, fold)
   }
 

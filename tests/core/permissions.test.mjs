@@ -18,10 +18,14 @@ function session(id) {
 
 function fixture() {
   const listeners = new Map()
+  const registrations = []
   const policy = { mode: 'workspace-write', additionalWritableRoots: ['C:\\extra'] }
   const grants = new Map()
   const ctx = {
-    on: (event, callback) => listeners.set(event, callback),
+    on: (event, callback, options) => {
+      listeners.set(event, callback)
+      registrations.push({ event, callback, options })
+    },
     agents: { get: () => undefined },
     sandboxPolicy: {
       resolve: () => ({ ...policy }),
@@ -37,8 +41,22 @@ function fixture() {
     },
     logger: { warn: () => {} },
   }
-  return { ctx, listeners, policy, grants }
+  return { ctx, listeners, registrations, policy, grants }
 }
+
+test('agent lifecycle listeners cross independent agent scopes', () => {
+  const h = fixture()
+  const reconciler = new PermissionReconciler(h.ctx)
+  assert.ok(reconciler)
+  assert.deepEqual(
+    h.registrations.find(entry => entry.event === 'agent/created')?.options,
+    { prepend: true, global: true },
+  )
+  assert.deepEqual(
+    h.registrations.find(entry => entry.event === 'agent/disposed')?.options,
+    { global: true },
+  )
+})
 
 test('track and hot downgrade update sandbox, preserve never, and reconcile extra roots', async () => {
   const h = fixture()
@@ -90,5 +108,20 @@ test('agent disposal releases runtime roots but retains notice ownership until u
   assert.equal(reconciler.parentOf(child.id), undefined)
   assert.equal(reconciler.ownsChild(parent.id, child.id), true)
   assert.equal(h.grants.has('child:C:\\extra'), false)
+  await reconciler.dispose()
+})
+
+test('offline tracking waits for agent-created and reconciles before new turn work', async () => {
+  const h = fixture()
+  const reconciler = new PermissionReconciler(h.ctx)
+  const parent = { id: 'lead', session: session('lead') }
+  h.ctx.agents.get = () => undefined
+  await reconciler.trackChild({ parent, childId: 'child', persistent: true })
+  const child = { id: 'child', session: session('child') }
+  child.session.append('sandbox/mode', { mode: 'read-only' })
+  h.policy.mode = 'workspace-write'
+  await h.listeners.get('agent/created')({ agent: child })
+  assert.equal(h.ctx.sandboxPolicy.overrideOf(child.session), 'workspace-write')
+  assert.equal(h.ctx.approval.overrideOf(child.session), 'never')
   await reconciler.dispose()
 })

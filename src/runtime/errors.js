@@ -47,6 +47,8 @@ export function isSessionUnavailableError(error) {
   const code = error?.code ?? ''
   return code === 'AGENT_NAME_NOT_FOUND'
     || code === 'SESSION_NOT_FOUND'
+    || code === 'SESSION_QUERY_SESSION_NOT_FOUND'
+    || code === 'SESSION_QUERY_CORRUPT_SESSION'
     || code === 'NOT_RESUMABLE'
     || code === 'NOT_CONTINUABLE'
     || code === 'SUBAGENT_NOT_RESUMABLE'

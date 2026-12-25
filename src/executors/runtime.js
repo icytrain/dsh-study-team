@@ -22,6 +22,17 @@ function queueKey(leadId, workspace, thread) {
   return `${leadId}\u0000${workspace}\u0000${thread}`
 }
 
+function withRuntimeScope(prompt, { workspace, scratchDir }) {
+  return [
+    prompt,
+    '',
+    'Runtime file scope (follow the executor system prompt):',
+    `Workspace: ${workspace}`,
+    `Your scratch directory: ${scratchDir}`,
+    `UV_CACHE_DIR: ${path.join(workspace, '.study-scratch', 'uv-cache')}`,
+  ].join('\n')
+}
+
 /** Persistent executor routing plus the strict answer/context loop. */
 export class ExecutorRuntime {
   constructor({ ctx, children, broker, config }) {
@@ -91,19 +102,19 @@ export class ExecutorRuntime {
       }
       this.catalogValidated.add(entry.id)
     }
-    let child
+    let snapshot
     try {
-      child = await this.children.ensureLive(entry.childId, signal)
+      snapshot = await this.ctx.sessionQuery.readSession(entry.childId)
     } catch (error) {
       if (isSessionUnavailableError(error)) return this.unavailable(entry, errorText(error))
       throw error
     }
-    if (child.session.header?.agentPreset !== PRESETS.executor) {
+    if (snapshot.session.agentPreset !== PRESETS.executor) {
       return this.unavailable(entry, 'child preset is not study-executor')
     }
-    const childWorkspace = await canonical(workingDirectoryOf(this.ctx, child))
+    const childWorkspace = await canonical(snapshot.session.cwd ?? workspace)
     if (childWorkspace !== workspace) return this.unavailable(entry, 'child working directory differs from the registry')
-    return child
+    return snapshot.session
   }
 
   async unavailable(entry, reason) {
@@ -119,14 +130,7 @@ export class ExecutorRuntime {
 
   async startNew({ agent, registry, workspace, thread, brief, signal }) {
     const scratchDir = path.join(workspace, '.study-scratch', `${thread}-${randomUUID()}`)
-    const prompt = [
-      brief,
-      '',
-      'Runtime file scope (follow the executor system prompt):',
-      `Workspace: ${workspace}`,
-      `Your scratch directory: ${scratchDir}`,
-      `UV_CACHE_DIR: ${path.join(workspace, '.study-scratch', 'uv-cache')}`,
-    ].join('\n')
+    const prompt = withRuntimeScope(brief, { workspace, scratchDir })
     let started
     try {
       started = await this.children.run({
@@ -187,7 +191,7 @@ export class ExecutorRuntime {
     })
     let result = initialText !== undefined
       ? { stopReason: 'completed', text: initialText }
-      : await this.continueTurn(agent, entry, brief, signal)
+      : await this.continueTurn(agent, entry, withRuntimeScope(brief, entry), signal)
 
     for (;;) {
       if (signal?.aborted) throw new StudyTeamError('executor call was aborted', { code: 'ABORTED', kind: 'abort' })

@@ -85,3 +85,39 @@ test('a mixed batch keeps real learner messages and filters only owned notices',
   assert.equal(decision.startsRequestSeries, true)
   assert.equal(h.appended.length, 1)
 })
+
+test('an owned notice during an active turn does not block the next model step', async () => {
+  const h = fixture()
+  const reset = new HistoryReset(
+    { on: (_event, callback) => { h.listener = callback }, get: key => key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined },
+    { ownsChild: () => true },
+  )
+  assert.ok(reset)
+  const notice = user('settled', { kind: 'subagent-settled', senderSessionId: 'child-1' })
+  let called = false
+  const decision = await h.listener(
+    { agent: h.agent, messages: [notice], turn: 2, step: 3 },
+    async () => { called = true; return { kind: 'enter', messages: [notice] } },
+  )
+  assert.equal(called, true)
+  assert.deepEqual(decision, { kind: 'enter', messages: [] })
+  assert.equal(h.appended.length, 0)
+})
+
+test('an owned memory agent message is rejected without waking a learner turn', async () => {
+  const h = fixture()
+  const reset = new HistoryReset(
+    { on: (_event, callback) => { h.listener = callback }, get: key => key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined },
+    { ownsChild: () => true },
+  )
+  assert.ok(reset)
+  const notice = user('memory updated', { kind: 'agent-message', senderSessionId: 'memory-child' })
+  let called = false
+  const decision = await h.listener(
+    { agent: h.agent, messages: [notice], turn: 2, step: 1 },
+    async () => { called = true; return { kind: 'enter', messages: [notice] } },
+  )
+  assert.deepEqual(decision, { kind: 'reject' })
+  assert.equal(called, false)
+  assert.equal(h.appended.length, 0)
+})

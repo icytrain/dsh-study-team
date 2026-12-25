@@ -1,0 +1,40 @@
+# Select study-lead in the isolated CLI verification profile.
+- id: agent-preset-registry
+  config:
+    default: study-lead
+
+# Use the same interactive account/credential stores as the Desktop profile.
+- id: credentials
+  disabled: false
+- id: authorization
+  disabled: false
+- id: deepseek-account
+  disabled: false
+
+- id: agent-default-model
+  config:
+    provider: easycompute
+    model: GLM-5.4
+    reasoningEffort: low
+
+- id: llm-pi-ai
+  config:
+    providers:
+      easycompute:
+        apiKeyEnv: EASYCOMPUTE_API_KEY
+        api: openai-completions
+        baseURL: https://llmapi.paratera.com
+        models:
+          - id: GLM-5.4
+            name: GLM-5.4
+            contextWindow: 1048576
+            maxTokens: 1048576
+            input: [text]
+            reasoningEfforts:
+              low: low
+              medium: high
+              high: max
+
+- insert:
+    - id: headless-study-preset-selector
+      name: '@local/dsh-study-team/tests/integration/preset-selector.js'

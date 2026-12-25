@@ -7,6 +7,8 @@
 > 目标环境：DeepSeek Harness `0.3.0-rc.5`，Windows Desktop。
 >
 > 实施原则：保持代码简单；善意输入；能用 system prompt 清楚约束的行为，不额外开发安全隔离设施。
+>
+> 当前实施证据与未验收项见第 19 节。
 
 ## 1. 重写范围与基线
 
@@ -815,3 +817,37 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - README、DETAIL、prompt、实际工具表和配置一致。
 - v1 的 `main`/标签与原目录保持不变，v2 的全部工作位于 orphan `v2` worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧 executor/memory/KB 得到兼容。
+
+## 19. 当前实施状态（2026-12-25）
+
+### 19.1 已落地的生产修复
+
+- Lead 已声明 `sessionQuery` 注入。Executor continuation 由 `subagents.sendMessage` 完成 cold resume，不再用通用 `agents.resume` 代替 subagent 恢复。
+- Lead 的历史隔离过滤器只在空闲 turn 的 step 1 拒绝“仅含 owned helper 通知”的输入；活动 turn 的后续 step 过滤通知并继续生成，避免 executor 完成后 lead 以 `blocked` 结束。
+- 过滤器同时覆盖 continuation 的 `subagent-settled` 与一次性 helper 的 `agent-message`，memory 后台结果不会唤醒额外的 lead turn。
+- 权限 reconciler 的 `agent/created` 与 `agent/disposed` 监听均为全局监听，使 lead scope 能接收独立 child scope 的生命周期事件。离线 child 在新输入前完成 sandbox 与 approval 对账。
+- `SESSION_QUERY_SESSION_NOT_FOUND` 和 `SESSION_QUERY_CORRUPT_SESSION` 进入 unavailable 路径；持久化临时故障不自动切换 generation。
+- 已存在 executor 的新 brief 会重述注册表中的 scratchDir 和 `UV_CACHE_DIR`，避免长线程 compaction 后丢失目录约束。
+- Memory 兼容同 ID Session 投影、缺失事件时间戳及 `interrupted` 中止；lead prompt 禁止直接修改 `memory/`。
+- Lead brief 不得自行扩大学习者要求的范围与深度。Executor 默认直接推理，只对确有必要的数值/符号计算做针对性 Python 验证，不得用工具组织答案或生成、转义、校验最终 JSON envelope。该 prompt 约束不改变第 5 节的现有协议。
+
+### 19.2 测试入口与验证证据
+
+- 隔离 profile `study-v2-test` 已将 `@local/dsh-study-team` 加入 `dsh.profile.bundles`；只有 pnpm link 不会挂载五个 preset。
+- 测试专用 resume runner 校验 cwd，支持 `--permission-mode`，并在 lead 首次 idle 后等待 memory 子任务登记，避免测试进程提前退出。
+- 离线回归为 **102/102 core tests**、**24/24 knowledge-base tests**。五个 preset 的 YAML 组合、测试 overlay 和修改过的 JavaScript 入口通过语法检查。
+- Lead `session-86f3363a-7d2b-48f5-85e8-6e57661ff013` 跨多个新进程续用 generation 1、child `9b7e566d-fada-46c3-9d33-c9b1d0b78ade`，`lastUsedAt` 更新，未出现 `EXECUTOR_UNAVAILABLE` 或缺少 `sessionQuery`。
+- 同一 child 在注册表 scratchDir 中通过 `uv run --no-project` 执行 `int_x2_0_3.py`，解析与数值结果均为 9；后续 lead turn 以 `completed` 交付。
+- Lead `session-c7698391-5e77-4e55-b928-d3474df59abf` 中验证了同一 executor 的 `context_request → context_supplement → answer`，严格协议纠错拒绝了 JSON 前缀和字符串版本号。
+- Lead 切换到 `read-only` 后，离线 child 在新 `turn/start` 前追加对应 sandbox 事件，approval 保持 `never`；测试后恢复 `workspace-write`。
+- 正常 completed 偏好回合启动真实 memory child 并更新偏好文件；内部 `agent-message` 未再唤醒 lead 或引发撤回。
+- 学习者在 Desktop 课程工作区完成了基本链路试用，并发现 executor 过度重复验证、用 Python 生成最终 JSON 的行为。第 19.1 节末尾的 prompt 约束即针对该现象；按学习者要求，尚未进行模型复测。
+
+### 19.3 尚未完成的验收
+
+1. Desktop 的完整验收，包括学习者点击“停止生成”的真实取消链路。
+2. 运行中 child 的在线权限热传播真实验证；当前证据为 spike、单元测试和 cold 对账。
+3. Memory 的 120 秒超时与跨 lead 共享队列真实验证；当前证据为可控异步与文件测试。
+4. 最新 prompt 行为约束的学习者审阅与后续真实模型验证。
+
+详细验证记录见 `docs/VERIFICATION.md`。`.tmp/`、Session、uv cache、scratch 和其他运行时产物不属于提交内容。

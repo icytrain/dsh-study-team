@@ -40,6 +40,7 @@ test('lead registers five tools, prepend history reset, and global session liste
     const runtime = apply(ctx)
     assert.equal(name, 'study-team-lead-v2')
     assert.ok(inject.includes('subagents'))
+    assert.ok(inject.includes('sessionQuery'))
     assert.deepEqual([...tools.keys()], [
       'ask_summarizer', 'ask_explorer', 'ask_executor', 'list_executors', 'close_executor',
     ])

@@ -104,6 +104,23 @@ test('MEMORY_UPDATE_FAILED does not settle pending messages', async t => {
   assert.equal((await listPending({ leadSessionId: h.parent.id, workspace: h.workspace })).length, 1)
 })
 
+test('interrupted turns persist learner messages even when event timestamps are absent', async t => {
+  const h = await fixture(t, async () => ({ text: 'updated' }))
+  h.memory.onSessionEvent(h.parent.session, { type: 'turn/start', data: { turn: 1 } })
+  h.memory.onSessionEvent(h.parent.session, {
+    type: 'user/message', surfaceOp: 'append',
+    data: { id: 'u-without-time', role: 'user', content: [{ type: 'text', text: '中断的问题' }], source: { kind: 'user' } },
+  })
+  h.memory.onSessionEvent(h.parent.session, {
+    type: 'turn/end', data: { turn: 1, reason: { kind: 'interrupted' } },
+  })
+  await Promise.all([...h.memory.leadOperations.values()])
+  const pending = await listPending({ leadSessionId: h.parent.id, workspace: h.workspace })
+  assert.equal(pending.length, 1)
+  assert.equal(pending[0].text, '中断的问题')
+  assert.equal(pending[0].at, null)
+})
+
 test('workspace writers are serial across different lead sessions', async t => {
   const gate = deferred()
   const started = deferred()
@@ -143,4 +160,13 @@ test('memory read waiting is abortable without cancelling the independent writer
   gate.resolve()
   await h.memory.waitForReads(h.workspace)
   assert.equal(h.calls.length, 1)
+})
+
+test('completed events accept an equivalent session projection from the global listener', async t => {
+  const h = await fixture(t, async () => ({ text: 'updated' }))
+  const projected = { id: h.parent.id, header: h.parent.session.header }
+  emit(h.memory, projected, 1, 'completed', { users: ['记住我的偏好'], reply: '好的' })
+  await h.memory.waitForReads(h.workspace)
+  assert.equal(h.calls.length, 1)
+  assert.match(h.calls[0].prompt, /记住我的偏好/)
 })

@@ -12,10 +12,10 @@ export class PermissionReconciler {
     ctx.on('agent/created', async ({ agent }) => {
       const parent = this.parentOf(agent.id)
       if (parent !== undefined) await this.reconcileChild(parent, agent.id, agent)
-    }, { prepend: true })
+    }, { prepend: true, global: true })
     ctx.on('agent/disposed', ({ agent }) => {
       void this.untrackChild({ childId: agent.id })
-    })
+    }, { global: true })
   }
 
   parentOf(childId) {
@@ -64,7 +64,7 @@ export class PermissionReconciler {
 
   async reconcileChild(parent, childId, suppliedChild) {
     const child = suppliedChild ?? this.ctx.agents.get(childId)
-    if (child === undefined) throw new Error(`cannot reconcile offline child ${childId}`)
+    if (child === undefined) return
     const policy = this.ctx.sandboxPolicy.resolve({ session: parent.session })
     if (this.ctx.sandboxPolicy.overrideOf(child.session) !== policy.mode) {
       child.session.append('sandbox/mode', { mode: policy.mode })
@@ -95,6 +95,7 @@ export class PermissionReconciler {
     const parent = this.ctx.agents.get(session.id)
     if (children === undefined || parent === undefined) return
     for (const childId of children.keys()) {
+      if (this.ctx.agents.get(childId) === undefined) continue
       try {
         await this.reconcileChild(parent, childId)
       } catch (error) {

@@ -1,9 +1,10 @@
 # v2 verification record
 
-> Status: offline and in-process verification has passed. The v2 bundle and
-> personal skill are installed. A manual full Desktop restart and subsequent
-> real-model integration acceptance are pending and must not be inferred from
-> these results.
+> Status: offline tests and isolated real-model headless acceptance cover the
+> cold-resume, scratch, context-protocol, and cold permission-reconciliation
+> paths. A Desktop happy-path trial exposed excessive executor scripting, which
+> is now constrained in the prompt and has not been model-retested. Full Desktop
+> acceptance remains pending; headless evidence is not GUI coverage.
 
 ## Technical gates
 
@@ -58,7 +59,7 @@ uv run --no-project tests/knowledge-base/run_tests.py
 
 Current results:
 
-- **94/94 core tests pass**, including strict protocol, real Session transcript
+- **102/102 core tests pass**, including strict protocol, real Session transcript
   adaptation, replay-safe history replacement, notice filtering, controlled
   cancellation, online/cold permission reconciliation, executor generations and
   recovery, memory queues and pending settlement, real registry files, and a
@@ -77,12 +78,57 @@ Current results:
 - Removing the old unmanaged preset required `restart-required`.
 - The personal `course-knowledge-base` skill was synchronized with byte-for-byte
   SHA-256 verification and successfully reloaded through DSH's skill loader.
+- The isolated `study-v2-test` profile now includes `@local/dsh-study-team` in
+  `dsh.profile.bundles`; a dependency link alone did not mount the five presets.
+
+## Isolated real-model acceptance
+
+The following checks used fresh DSH processes, the installed `0.3.0-rc.5`
+runtime, and the `easycompute / GLM-5.4` test route:
+
+- Lead `session-86f3363a-7d2b-48f5-85e8-6e57661ff013` resumed the registered
+  `calculus-integration` executor without changing generation 1 or child
+  `9b7e566d-fada-46c3-9d33-c9b1d0b78ade`. `lastUsedAt` advanced and no
+  `EXECUTOR_UNAVAILABLE` or missing-`sessionQuery` error occurred.
+- That executor created and ran `int_x2_0_3.py` inside its registered scratch
+  directory through `uv run --no-project`, with the workspace scratch UV cache.
+  The analytic and numerical results were 9. A later process delivered the
+  answer with lead stop reason `completed`, covering the continuation-notice
+  regression that previously ended the lead as `blocked`.
+- Lead `session-c7698391-5e77-4e55-b928-d3474df59abf` exercised
+  `context_request -> context_supplement -> answer` on one executor child. The
+  strict protocol correction also rejected non-JSON prefixes and a string-valued
+  version instead of delivering invalid envelopes.
+- A resumed lead switched to `read-only`; the offline executor appended
+  `sandbox/mode: read-only` before its new `turn/start`, while its approval
+  remained `never`. A later run restored `workspace-write`.
+- A completed preference turn started a real memory child, which added the new
+  preference to `memory/learner_preferences.md`. Its internal `agent-message`
+  completion notice did not wake another lead turn; the learner received one
+  `completed` response and the write remained on disk.
+
+## Desktop trial and prompt follow-up
+
+A learner trial reached the expected basic answer path but exposed an
+unnecessary execution pattern: executor `547e8ee1-2ace-4e86-a962-513e44617a31`
+used 42 steps in one turn, repeatedly created `verify.py` through
+`verify9.py`, and wrote `build_answer.py` to generate the final JSON envelope.
+
+The prompt now limits unsolicited validation and forbids generating or escaping
+protocol JSON with scripts. This behavior change is prompt-level only and, at
+the learner's request, has not been retested against a model. The current
+runtime still uses the context protocol described in `docs/V2_DESIGN.md`; no
+redesigned communication mechanism has been implemented.
 
 ## Remaining acceptance work
 
-1. The user manually restarts DSH to eliminate old preset revisions and caches.
-2. Create fresh Sessions and verify the real-model answer/context loop.
-3. Verify real stop, permission propagation, memory timing, scratch execution,
-   cold resume, and a second restart.
-4. Record any behavior that could not be exercised rather than claiming full
-   coverage from offline tests.
+1. Complete full Desktop acceptance, including the learner-visible stop button
+   in a fresh GUI Session.
+2. Verify online hot permission propagation with a running child; the real
+   headless check above covers offline cold reconciliation, while online
+   propagation currently has spike and unit coverage.
+3. Complete real memory timeout and cross-lead queue checks. Their
+   controlled-async and filesystem behavior is covered offline, but headless
+   process-exit timing is not a substitute for all Desktop lifecycle behavior.
+4. Review and model-test the latest prompt constraints against unsolicited
+   executor scripting and answer-file generation.

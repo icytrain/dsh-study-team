@@ -12,6 +12,8 @@
   "exports": {
     ".": "./index.js",
     "./lead": "./src/lead.js",
+    "./tests/integration/preset-selector.js": "./tests/integration/preset-selector.js",
+    "./tests/integration/resume-runner.js": "./tests/integration/resume-runner.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
