@@ -50,7 +50,7 @@ test('step one appends a replay-safe user replacement for all earlier non-head n
   assert.deepEqual(h.appended[0].sourceEventSeqs, [5, 8, 10])
 })
 
-test('an owned settled notice alone is rejected without waking the model or resetting history', async () => {
+test('an owned settled notice alone completes quietly without waking the model or resetting history', async () => {
   const h = fixture()
   const reset = new HistoryReset(
     { on: (_event, callback) => { h.listener = callback }, get: key => key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined },
@@ -62,7 +62,7 @@ test('an owned settled notice alone is rejected without waking the model or rese
     { agent: h.agent, messages: [user('settled', { kind: 'subagent-settled', senderSessionId: 'child-1' })], turn: 2, step: 1 },
     async () => { called = true; return { kind: 'enter', messages: [] } },
   )
-  assert.deepEqual(decision, { kind: 'reject' })
+  assert.deepEqual(decision, { kind: 'enter', messages: [] })
   assert.equal(called, false)
   assert.equal(h.appended.length, 0)
 })
@@ -104,7 +104,7 @@ test('an owned notice during an active turn does not block the next model step',
   assert.equal(h.appended.length, 0)
 })
 
-test('an owned memory agent message is rejected without waking a learner turn', async () => {
+test('an owned memory agent message completes quietly without waking a learner turn', async () => {
   const h = fixture()
   const reset = new HistoryReset(
     { on: (_event, callback) => { h.listener = callback }, get: key => key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined },
@@ -117,7 +117,7 @@ test('an owned memory agent message is rejected without waking a learner turn', 
     { agent: h.agent, messages: [notice], turn: 2, step: 1 },
     async () => { called = true; return { kind: 'enter', messages: [notice] } },
   )
-  assert.deepEqual(decision, { kind: 'reject' })
+  assert.deepEqual(decision, { kind: 'enter', messages: [] })
   assert.equal(called, false)
   assert.equal(h.appended.length, 0)
 })

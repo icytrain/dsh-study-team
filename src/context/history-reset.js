@@ -18,10 +18,13 @@ export class HistoryReset {
         const internal = source?.kind === 'subagent-settled' || source?.kind === 'agent-message'
         return !internal || !this.ownsChild(agent.id, source.senderSessionId)
       })
-      if (step === 1 && remaining.length === 0 && messages.length > 0) return { kind: 'reject' }
+      // Internal helper notices can wake an otherwise empty turn. Entering with
+      // no messages closes it as completed without a model call; reject would
+      // misreport that quiet cleanup as a blocked learner turn.
+      if (step === 1 && remaining.length === 0 && messages.length > 0) return { kind: 'enter', messages: [] }
       if (step === 1) this.hideEarlier(agent.session, turn, step)
       const decision = await next()
-      return remaining.length === messages.length || decision.kind !== 'enter'
+      return remaining.length === messages.length || decision.kind !== 'enter' || decision.messages.length === 0
         ? decision
         : { ...decision, messages: remaining }
     }, { prepend: true })

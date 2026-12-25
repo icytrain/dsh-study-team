@@ -8,16 +8,12 @@ export const PRESETS = Object.freeze({
 
 export const DEFAULT_CONFIG = Object.freeze({
   executorPoolSize: 8,
-  contextSupplementRounds: 2,
-  protocolCorrectionRounds: 1,
   retrievalTimeoutMs: 300_000,
   memoryTimeoutMs: 120_000,
 })
 
 const POSITIVE_INTEGER_FIELDS = [
   'executorPoolSize',
-  'contextSupplementRounds',
-  'protocolCorrectionRounds',
   'retrievalTimeoutMs',
   'memoryTimeoutMs',
 ]
@@ -50,4 +46,3 @@ export const LABELS = Object.freeze({
 export const DEFAULT_SEARCH_ROOTS = Object.freeze(['knowledge_base', 'memory'])
 export const REGISTRY_VERSION = 2
 export const MEMORY_STATE_VERSION = 2
-export const PROTOCOL_VERSION = 1

@@ -57,16 +57,29 @@ export function apply(ctx, config) {
     await ctx.sessions.flush(agent.session)
     let text = ''
     let reason
+    let finalAssistant
     for (const event of await agent.session.readEvents(firstSeq)) {
       if (event.type === 'assistant/message') {
         const value = textOf(event.data.message.content)
-        if (value !== '') text = value
+        if (value !== '') {
+          text = value
+          finalAssistant = event
+        }
       }
       if (event.type === 'turn/end') reason = event.data.reason
     }
     if (config.json === true) process.stdout.write(`${JSON.stringify({ type: 'session', sessionId: agent.id })}\n`)
-    if (config.json === true) process.stdout.write(`${JSON.stringify({ type: 'final', sessionId: agent.id, reason, text })}\n`)
-    else process.stdout.write(`${text}\n`)
+    if (config.json === true) {
+      process.stdout.write(`${JSON.stringify({
+        type: 'final',
+        sessionId: agent.id,
+        reason,
+        text,
+        finalEventSeq: finalAssistant?.seq,
+        finalStreamRecords: finalAssistant?.data.stream?.length,
+        finalSource: finalAssistant?.data.message?.source,
+      })}\n`)
+    } else process.stdout.write(`${text}\n`)
     exit(reason?.kind === 'completed' ? 0 : 1)
   })().catch(error => {
     process.stderr.write(`study resume runner: ${error?.stack ?? error}\n`)

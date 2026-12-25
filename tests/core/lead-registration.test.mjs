@@ -33,7 +33,7 @@ function fakeContext(workspace) {
   return { ctx, tools, events, effects }
 }
 
-test('lead registers five tools, prepend history reset, and global session listener', async () => {
+test('lead registers five tools, delivery/history-reset prepend pre-steps, and closing listeners', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'study-lead-registration-'))
   try {
     const { ctx, tools, events, effects } = fakeContext(workspace)
@@ -49,18 +49,29 @@ test('lead registers five tools, prepend history reset, and global session liste
       assert.equal(definition.parameters.type, 'object')
       assert.equal(typeof definition.output.render, 'function')
     }
-    assert.ok(events.some(entry => entry.event === 'agent/pre-step' && entry.options?.prepend === true))
+    const preSteps = events.filter(entry => entry.event === 'agent/pre-step' && entry.options?.prepend === true)
+    assert.ok(preSteps.length >= 2, 'history reset and executor delivery each register a prepend pre-step')
+    assert.ok(preSteps.every(entry => typeof entry.listener === 'function'))
     assert.ok(events.some(entry => entry.event === 'session/event' && entry.options?.global === true))
+    assert.equal(events.filter(entry => entry.event === 'agent/turn-stopping').length, 1)
+    assert.equal(events.filter(entry => entry.event === 'tools/result').length, 1)
+    assert.equal(events.filter(entry => entry.event === 'session/event').length, 1)
     assert.ok(runtime.historyReset)
+    assert.ok(runtime.delivery)
+    assert.equal(runtime.delivery.closed, false)
 
     const agent = {
       id: 'lead-1',
       session: { id: 'lead-1', header: { cwd: workspace }, readEvents: async () => [] },
     }
     const exec = { agent, signal: new AbortController().signal }
-    assert.match(await tools.get('ask_summarizer').execute({ request: 'anything' }, exec), /No earlier conversation/)
-    assert.match(await tools.get('list_executors').execute({}, exec), /No active executor/)
-    assert.match(await tools.get('close_executor').execute({ executor: 'missing' }, exec), /No active executor/)
+    assert.match(await tools.get('ask_summarizer').execute({ request: 'anything' }, exec), /没有更早的对话/)
+    assert.match(await tools.get('list_executors').execute({}, exec), /没有活跃的答题线程/)
+    assert.match(await tools.get('close_executor').execute({ executor: 'missing' }, exec), /没有名为/)
+
+    const askExecutor = tools.get('ask_executor')
+    assert.match(askExecutor.description, /delivered verbatim as the final assistant reply/)
+    assert.doesNotMatch(askExecutor.description, /JSON|protocol/i)
 
     await Promise.all(effects.map(effect => effect.disposer()))
   } finally {

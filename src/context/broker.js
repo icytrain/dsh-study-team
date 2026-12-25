@@ -1,11 +1,10 @@
 import path from 'node:path'
 
 import { LABELS, PRESETS, DEFAULT_SEARCH_ROOTS } from '../config.js'
-import { isAbortError } from '../runtime/errors.js'
-import { errorText, formatRootFailures, resolveSearchRoots, workingDirectoryOf } from '../runtime/utils.js'
+import { formatRootFailures, resolveSearchRoots, workingDirectoryOf } from '../runtime/utils.js'
 import { renderSessionTranscript } from './session-events.js'
 
-/** Lead-owned retrieval used both by lead tools and executor supplements. */
+/** Lead-owned history, course-material, and memory retrieval. */
 export class ContextBroker {
   constructor({ ctx, children, config, memoryRuntime }) {
     this.ctx = ctx
@@ -32,7 +31,7 @@ export class ContextBroker {
     const events = await agent.session.readEvents()
     const transcript = renderSessionTranscript(events, { currentTurn })
     if (transcript === '(no earlier turns)') {
-      return { text: 'No earlier conversation exists in this session.', outcome: 'not_found' }
+      return { text: '本会话没有更早的对话。', outcome: 'not_found' }
     }
     const prompt = [
       'Select the earlier conversation needed for this specific request:',
@@ -93,41 +92,5 @@ export class ContextBroker {
       timeoutMs: this.config.retrievalTimeoutMs,
     })
     return { text: result.text, outcome: 'ok', childId: result.childId }
-  }
-
-  async retrieve(agent, request, signal) {
-    const need = [request.need, `Reason: ${request.reason}`, request.expected ? `Expected: ${request.expected}` : '']
-      .filter(Boolean)
-      .join('\n')
-    try {
-      let result
-      if (request.source === 'earlier_conversation') {
-        result = await this.summarize(agent, need, signal)
-      } else {
-        const paths = request.suggested_paths
-          ?? (request.source === 'study_memory' ? ['memory'] : DEFAULT_SEARCH_ROOTS)
-        result = await this.explore(agent, need, paths, signal)
-      }
-      return {
-        request_id: request.id,
-        status: result.outcome,
-        content: result.text,
-      }
-    } catch (error) {
-      if (isAbortError(error) || signal?.aborted) throw error
-      return {
-        request_id: request.id,
-        status: error?.kind === 'timeout' ? 'timeout' : 'error',
-        content: `${error?.code ?? 'RETRIEVAL_ERROR'}: ${errorText(error)}`,
-      }
-    }
-  }
-
-  async retrieveAll(agent, requests, signal) {
-    const supplements = []
-    for (const request of requests) {
-      supplements.push(await this.retrieve(agent, request, signal))
-    }
-    return supplements
   }
 }

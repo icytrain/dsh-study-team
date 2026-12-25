@@ -4,14 +4,8 @@ import path from 'node:path'
 
 import { LABELS, PRESETS } from '../config.js'
 import { createExecutorRegistry } from './registry.js'
-import {
-  applyExecutorResult,
-  buildSupplement,
-  createContextState,
-  recordSupplement,
-} from './protocol.js'
-import { isAbortError, isSessionUnavailableError, StudyTeamError } from '../runtime/errors.js'
-import { errorText, threadNameOf, workingDirectoryOf } from '../runtime/utils.js'
+import { isSessionUnavailableError, StudyTeamError } from '../runtime/errors.js'
+import { errorText, rawTextOf, threadNameOf, workingDirectoryOf } from '../runtime/utils.js'
 
 async function canonical(directory) {
   const resolved = path.resolve(directory)
@@ -33,12 +27,11 @@ function withRuntimeScope(prompt, { workspace, scratchDir }) {
   ].join('\n')
 }
 
-/** Persistent executor routing plus the strict answer/context loop. */
+/** Persistent executor routing with one plain-Markdown answer per call. */
 export class ExecutorRuntime {
-  constructor({ ctx, children, broker, config }) {
+  constructor({ ctx, children, config }) {
     this.ctx = ctx
     this.children = children
-    this.broker = broker
     this.config = config
     this.registries = new Map()
     this.queues = new Map()
@@ -84,7 +77,7 @@ export class ExecutorRuntime {
       }
       if (existing === null) return this.startNew({ agent, registry, workspace, thread, brief, signal })
       try {
-        return await this.runProtocol({ agent, registry, entry: existing, brief, signal, route: 'continued' })
+        return await this.runOnce({ agent, registry, entry: existing, brief, signal, route: 'continued' })
       } catch (error) {
         if (isSessionUnavailableError(error)) return this.unavailable(existing, errorText(error))
         throw error
@@ -123,7 +116,8 @@ export class ExecutorRuntime {
     throw new StudyTeamError(
       `Executor thread "${entry.thread}" could not be resumed: ${reason}. `
       + 'It was removed from the active list; its Session remains on disk. '
-      + 'Call ask_executor again with the same name to create a new generation, or choose a new name.',
+      + 'Do not retry in this learner turn. On the next learner request, use the same name to create a new generation, '
+      + 'or choose a new name.',
       { code: 'EXECUTOR_UNAVAILABLE', kind: 'unavailable', childId: entry.childId },
     )
   }
@@ -141,6 +135,7 @@ export class ExecutorRuntime {
         cwd: workspace,
         signal,
         persistent: true,
+        preserveText: true,
       })
     } catch (error) {
       if (error.childId === undefined) throw error
@@ -149,7 +144,7 @@ export class ExecutorRuntime {
       throw error
     }
     const registration = await this.registerStarted({ agent, registry, thread, scratchDir, started })
-    return this.runProtocol({
+    return this.runOnce({
       agent,
       registry,
       entry: registration.entry,
@@ -180,53 +175,40 @@ export class ExecutorRuntime {
   }
 
   async continueTurn(agent, entry, prompt, signal) {
-    const continued = await this.children.continue({ parent: agent, childId: entry.childId, prompt, signal })
-    return { stopReason: 'completed', text: continued.text }
+    return this.children.continue({ parent: agent, childId: entry.childId, prompt, signal })
   }
 
-  async runProtocol({ agent, registry, entry, initialText, brief, signal, route, reason }) {
-    let state = createContextState({
-      maxRounds: this.config.contextSupplementRounds,
-      maxCorrections: this.config.protocolCorrectionRounds,
-    })
-    let result = initialText !== undefined
-      ? { stopReason: 'completed', text: initialText }
-      : await this.continueTurn(agent, entry, withRuntimeScope(brief, entry), signal)
-
-    for (;;) {
-      if (signal?.aborted) throw new StudyTeamError('executor call was aborted', { code: 'ABORTED', kind: 'abort' })
-      let transition
-      try {
-        transition = applyExecutorResult(state, result)
-      } catch (error) {
-        if (isAbortError(error)) throw error
-        throw error
-      }
-      state = transition.state
-      if (transition.action === 'answer') {
-        await registry.touch({ id: entry.id })
-        return { text: transition.answerText, entry, route, reason }
-      }
-      if (transition.action === 'fail') {
-        throw transition.error ?? new StudyTeamError(`executor did not complete (${transition.stopReason ?? transition.reason})`, {
-          code: 'EXECUTOR_TURN_FAILED',
-          stopReason: transition.stopReason,
-          childId: entry.childId,
-        })
-      }
-      if (transition.action === 'correct') {
-        result = await this.continueTurn(agent, entry, transition.correctionMessage, signal)
-        continue
-      }
-      if (transition.action === 'context_request') {
-        const supplements = await this.broker.retrieveAll(agent, transition.envelope.requests, signal)
-        const envelope = buildSupplement(state, supplements)
-        result = await this.continueTurn(agent, entry, JSON.stringify(envelope), signal)
-        state = recordSupplement(state, envelope)
-        continue
-      }
-      throw new StudyTeamError(`unknown executor protocol action: ${transition.action}`, { code: 'PROTOCOL_STATE_ERROR' })
+  async sourceOf(childId) {
+    const snapshot = await this.ctx.sessionQuery.readSession(childId)
+    for (let index = snapshot.events.length - 1; index >= 0; index -= 1) {
+      const event = snapshot.events[index]
+      if (event.type !== 'assistant/message' || event.surfaceOp !== 'append') continue
+      const source = event.data?.message?.source
+      if (source?.kind !== 'model' || !source.provider || !source.model) continue
+      if (rawTextOf(event.data.message.content).trim().length === 0) continue
+      return { kind: 'model', provider: source.provider, model: source.model }
     }
+    throw new StudyTeamError('executor completed without identifiable model source metadata', {
+      code: 'EXECUTOR_SOURCE_MISSING',
+      childId,
+    })
+  }
+
+  async runOnce({ agent, registry, entry, initialText, brief, signal, route, reason }) {
+    if (signal?.aborted) throw new StudyTeamError('executor call was aborted', { code: 'ABORTED', kind: 'abort' })
+    const result = initialText !== undefined
+      ? { text: initialText }
+      : await this.continueTurn(agent, entry, withRuntimeScope(brief, entry), signal)
+    if (signal?.aborted) throw new StudyTeamError('executor call was aborted', { code: 'ABORTED', kind: 'abort' })
+    if (result.text.trim().length === 0) {
+      throw new StudyTeamError('executor completed with an empty answer', {
+        code: 'EXECUTOR_EMPTY_ANSWER',
+        childId: entry.childId,
+      })
+    }
+    const source = await this.sourceOf(entry.childId)
+    await registry.touch({ id: entry.id })
+    return { text: result.text, source, entry, route, reason }
   }
 
   async list(agent) {

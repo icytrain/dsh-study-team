@@ -1,6 +1,7 @@
 import { resolveConfig } from './config.js'
 import { ContextBroker } from './context/broker.js'
 import { HistoryReset } from './context/history-reset.js'
+import { ExecutorDelivery } from './executors/delivery.js'
 import { ExecutorRuntime } from './executors/runtime.js'
 import { MemoryRuntime } from './memory/runtime.js'
 import { ChildRuntime } from './runtime/children.js'
@@ -29,6 +30,7 @@ function requireAgent(exec) {
 export function apply(ctx, rawConfig = {}) {
   const config = resolveConfig(rawConfig)
   const permissions = new PermissionReconciler(ctx)
+  const delivery = new ExecutorDelivery(ctx)
   const historyReset = new HistoryReset(ctx, {
     ownsChild: (leadId, childId) => permissions.ownsChild(leadId, childId),
   })
@@ -38,7 +40,7 @@ export function apply(ctx, rawConfig = {}) {
   })
   const memory = new MemoryRuntime({ ctx, children, config })
   const broker = new ContextBroker({ ctx, children, config, memoryRuntime: memory })
-  const executors = new ExecutorRuntime({ ctx, children, broker, config })
+  const executors = new ExecutorRuntime({ ctx, children, config })
 
   ctx.tools.register(textTool({
     name: 'ask_summarizer',
@@ -86,9 +88,9 @@ export function apply(ctx, rawConfig = {}) {
   ctx.tools.register(textTool({
     name: 'ask_executor',
     description:
-      'Delegate subject-matter thinking to a persistent executor generation. The lead supplies a self-contained brief. '
-      + 'Context requests, up to two retrieval supplements, and one protocol correction are brokered internally. '
-      + 'Use a coarse stable subject name for an existing thread or a new name for a genuinely different subject.',
+      'Delegate the whole learner request to one persistent executor generation. The lead supplies a self-contained '
+      + 'Markdown brief after obtaining relevant memory and earlier conversation. A completed non-empty executor answer '
+      + 'is delivered verbatim as the final assistant reply and immediately concludes this learner turn.',
     parameters: {
       type: 'object',
       properties: {
@@ -100,12 +102,8 @@ export function apply(ctx, rawConfig = {}) {
     },
     async execute(args, exec) {
       const result = await executors.ask(requireAgent(exec), args, exec.signal)
-      const route = result.route === 'continued' ? 'continued' : result.route
-      const reason = result.reason === undefined || result.reason === 'new' ? '' : `; reason=${result.reason}`
-      return [
-        `[executor ${route}; thread=${result.entry.thread}; generation=${result.entry.generation}${reason}]`,
-        result.text,
-      ].join('\n')
+      await delivery.schedule(exec, result)
+      return '答题完成。'
     },
   }))
 
@@ -115,9 +113,9 @@ export function apply(ctx, rawConfig = {}) {
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     async execute(_args, exec) {
       const entries = await executors.list(requireAgent(exec))
-      if (entries.length === 0) return 'No active executor threads. A new subject needs a new executor name.'
+      if (entries.length === 0) return '当前没有活跃的答题线程。新主题需要一个新的线程名。'
       return [
-        'Active executor threads, most recently used first:',
+        '当前活跃的答题线程（最近使用优先）：',
         ...entries.map((entry, index) => `${index === 0 ? '*' : '-'} ${entry.thread} — generation ${entry.generation}`),
       ].join('\n')
     },
@@ -137,14 +135,15 @@ export function apply(ctx, rawConfig = {}) {
     async execute(args, exec) {
       const result = await executors.close(requireAgent(exec), args.executor)
       return result.closed
-        ? `Closed executor thread "${result.thread}" logically. Its Session and scratch files remain on disk.`
-        : `No active executor thread named "${result.thread}" exists.`
+        ? `已逻辑关闭答题线程“${result.thread}”；其 Session 和 scratch 文件仍保留。`
+        : `当前没有名为“${result.thread}”的活跃答题线程。`
     },
   }))
 
   const onSessionEvent = (session, event) => {
     children.onSessionEvent(session, event)
     permissions.onSessionEvent(session, event)
+    delivery.onSessionEvent(session, event)
     memory.onSessionEvent(session, event)
   }
   try {
@@ -155,10 +154,11 @@ export function apply(ctx, rawConfig = {}) {
   }
 
   ctx.effect(() => async () => {
+    delivery.dispose()
     await children.dispose()
     await memory.dispose()
     await permissions.dispose()
   }, 'study-team runtime cleanup')
 
-  return { historyReset, children, permissions, memory, broker, executors }
+  return { historyReset, children, permissions, memory, broker, executors, delivery }
 }

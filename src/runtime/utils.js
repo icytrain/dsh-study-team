@@ -1,12 +1,15 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
 export function textOf(blocks) {
+  return rawTextOf(blocks).trim()
+}
+
+export function rawTextOf(blocks) {
   if (!Array.isArray(blocks)) return ''
   return blocks
     .filter(block => block?.type === 'text' && typeof block.text === 'string')
     .map(block => block.text)
     .join('\n')
-    .trim()
 }
 
 export function errorText(error) {

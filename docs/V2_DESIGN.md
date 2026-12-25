@@ -15,6 +15,7 @@
 ### 1.1 Git 与兼容策略
 
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
+- v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
 - 原仓库的 `main`、提交 `059dfb0` 和标签 `v1` 保持不变。
 - v2 使用同一个仓库中的 **orphan 分支 `v2`**，从新的根提交开始，不继承 v1 文件历史。
 - v2 使用独立 worktree：`../dsh-study-team-v2/`。因此 v1 与 v2 可以同时存在、分别查看和测试。
@@ -45,6 +46,7 @@
 - 首版学习链路全文本传递，不支持把图片作为 `ContentBlock[]` 在 lead/helper/executor 之间传递。
 - 图片可在知识库构建阶段查看并转录为文字；无法可靠转录的内容必须记为缺口。
 - 首版 summarizer 与 explorer 串行执行，不开放并行优化。
+- 学科回合的 executor 回答由插件直出为 lead 回复（第 5.4 节），lead 不做二次推理。
 - 插件不提供物理删除 executor Session 的能力。
 
 ### 1.4 实施前技术闸门
@@ -64,29 +66,26 @@ Surface 优先使用 Session 支持的 append-only 替换能力；若公开插�
 ```text
 学习者
   → study-lead
-      ├─ 可直接处理：线程查询/关闭、简单寒暄
-      ├─ ask_summarizer → 新建一次性 summarizer → 相关真实历史
-      ├─ ask_explorer   → 新建一次性 explorer   → 资料或 memory 摘录
-      └─ ask_executor   → 新建或续用持久 executor
-                            ├─ answer
-                            └─ context_request
-                                 → lead 检索
-                                 → context_supplement
-                                 → 续用同一个 executor
-  → lead 交付学习者可见回答
-  → completed turn 后新建一次性 memory agent，增量更新共享 memory
+      ├─ 寒暄、线程管理 → lead 直接回答，不调用 executor
+      └─ 学科回合（每回合恰好一个 executor）
+          1. lead 先用工具获取相关记忆与相关历史（必须）
+             课程资料按需获取；任一检索失败不重试，带缺口继续
+          2. lead 组装固定分节的 Markdown brief
+          3. ask_executor → 新建或续用持久 executor（每回合仅此一个）
+          4. executor 输出 Markdown 回答
+          5. completed 且非空 → 插件把该回答逐字作为 lead 的正式回复交付
+  → completed 且有实际最终回复的 turn 后，新建一次性 memory agent，增量更新共享 memory
 ```
 
 职责边界：
 
-- **Lead**：调度、检索、协议转发和最终交付；不得自行推导学科答案。
+- **Lead**：调度、检索、组装 brief 和交付；不得自行推导学科答案，也不改写 executor 的回答。
 - **Summarizer**：从真实历史转录中筛选相关内容，不回答问题。
 - **Explorer**：只读检索指定目录，返回相关资料及来源锚点，不回答问题。
-- **Executor**：唯一负责学科推理、解释、批改和脚本计算；不得自行检索课程资料或 memory。
+- **Executor**：唯一负责学科推理、解释、批改和脚本计算；不得自行检索课程资料或 memory，也不再向 lead 请求补充上下文。
 - **Memory**：只把本轮增量所揭示的学习状态整理进共享 `memory/`，不向学习者作答。
 
-管理与简单寒暄可由 lead 直接回应。学科问题、解释、批改和学科澄清必须由 executor 形成学习者可见内容。
-
+管理与简单寒暄由 lead 直接回应，不使用 executor。学科问题、解释、批改和学科澄清都属于学科回合：lead 不写任何过场话，直接开始检索；每回合只调用一个 executor 一次，回答由 executor 产出。
 ## 3. Lead 的每轮上下文隔离
 
 ### 3.1 已确认的产品语义
@@ -94,7 +93,7 @@ Surface 优先使用 Session 支持的 append-only 替换能力；若公开插�
 Lead 不采用 DSH 默认的“所有旧轮次持续进入模型输入”的方式，而采用 **每轮隔离**：
 
 - 新 learner turn 的首个模型 step，只看到 system、当前轮真实输入以及本轮新产生的上下文。
-- 以前轮次不自动进入当前模型输入；相关历史由 lead 按需通过 summarizer 获取。
+- 以前轮次不自动进入当前模型输入；每个学科回合由 lead 通过 summarizer 获取相关历史。
 - 当前轮内的推理、assistant step、tool call、tool result 和后续模型 step 正常保留，直到本轮结束。
 - 下一轮开始时，本轮工作过程也对 lead 隐藏，但完整持久日志不删除。
 - 每个 turn 的真实事件仍可用于 summarizer、memory、审计和冷恢复。
@@ -163,114 +162,75 @@ Summarizer 的输入由“当前检索需求 + 以前轮次的真实历史转录
 - 不恢复 1,800 字符输出上限。
 - 不静默丢弃最早历史，不擅自增加其他字符上限。
 - 首版若完整输入超过 summarizer 模型上下文，明确返回错误，不自动分段、不自动换模型、不自动降级截断。
-- lead 按检索失败规则继续有限作答，并向学习者说明必要的影响，不暴露原始诊断。
+- lead 把它记入 brief 的“检索缺口”，executor 据此说明假设和限制并尽力回答；不暴露原始诊断。
 
-## 5. Executor 上下文协议
+## 5. Executor brief 与回复交付
 
-### 5.1 承载方式
+v2 不使用严格 JSON envelope，也没有 `context_request`、`context_supplement` 或协议纠错；对应的两个配置项已删除。
 
-Executor 使用 **严格 JSON 文本 envelope**：
+### 5.1 Lead 的前置检索
 
-- 最终 assistant 文本必须且只能是一个 JSON 对象。
-- 不允许 Markdown fence、解释性前缀或额外尾部文本。
-- 插件解析并做 schema 校验。
-- 不使用 DSH `outputSchema`，因为该机制捕获结构化结果后会关闭 child 后续输入，无法向同一 executor 发送 `context_supplement`。
-- 所有 envelope 含 `version: 1` 与 `kind`。
-- 未识别版本、未知 `kind`、缺失字段、额外字段、重复 request id 均为协议错误。
+学科回合中，lead 在调用 executor 之前必须先用工具获取：
 
-### 5.2 `answer`
+1. **相关记忆**：当前工作区共享 `memory/` 中与本轮相关的学习状态。
+2. **相关历史**：以前轮次中与本轮相关的真实学习者消息和实际最终回复。
+3. **课程资料**：按需检索 `knowledge_base/`，不是每个回合都必须。
 
-```json
-{
-  "version": 1,
-  "kind": "answer",
-  "answer": "学习者可见的 Markdown 回答"
-}
+检索规则：
+
+- 任一检索出错或超时都不自动重试。lead 在 brief 的“检索缺口”一节如实记录不可用的部分，然后继续。
+- 最新可靠的上下文优先：同一事项有多处来源时，以时间上最新且成功获取的内容为准。
+- lead 不因检索缺口改由自己作答。
+
+### 5.2 Brief 格式
+
+Brief 是固定分节的 Markdown，分节如下，顺序固定：
+
+```markdown
+## 准确请求
+## 相关历史
+## 相关记忆
+## 课程资料与锚点
+## 人设/风格要点
+## 检索缺口
+## 范围约束
 ```
 
-要求：
+- **准确请求**：学习者本轮的实际请求，lead 忠实转述，不扩大也不缩小范围与深度。
+- **相关历史**、**相关记忆**：本轮检索到的内容。
+- **课程资料与锚点**：相关原文、文档名和页码/张号锚点；可包含内部路径，executor 不把内部路径写进回答。未检索或无相关内容时写明。
+- **人设/风格要点**：executor 回答所用的性格与口吻。这部分文案由学习者自己撰写并维护，插件和 lead 不代为生成。
+- **检索缺口**：本轮未能获取的记忆、历史或课程资料，没有则写明“无”。
+- **范围约束**：本轮不得越出的范围，例如不扩大到学习者未问及的内容。
 
-- `answer` 为非空字符串。
-- 使用学习者语言。
-- 不得包含内部 envelope、工具诊断或给 lead 的元信息。
+已有 executor 续用长线程时，每个回合仍发送完整的新 brief；executor 不需要从自己的旧线程历史中猜测本轮请求。
+
+### 5.3 Executor 回答
+
+- Executor 的最终 assistant 文本就是学习者可见的回答：学习者的语言、Markdown、正常数学格式。
+- 不使用 JSON envelope，不把整个回答包在代码围栏中，也不附加给 lead 的元信息；自然需要的 JSON 示例和代码块可以保留。
 - 课程内容默认用“文档名 + 页码/张号”引用，不向学习者暴露内部知识库文件路径。
 - 通识补充必须明确标注，不能伪装成课程资料结论。
+- 信息不足时 executor 不请求上下文，而是说明所依据的假设和限制，并尽力回答。brief 中有检索缺口时同样如此。
 
-### 5.3 `context_request`
+### 5.4 回复直出
 
-```json
-{
-  "version": 1,
-  "kind": "context_request",
-  "requests": [
-    {
-      "id": "req-1",
-      "source": "course_material",
-      "need": "课程中分部积分公式的定义、成立条件和相关例题",
-      "reason": "当前 brief 只有最终公式，无法判断是否适用于这道题",
-      "suggested_paths": ["knowledge_base/"],
-      "expected": "相关原文、文档名和页码锚点"
-    }
-  ]
-}
-```
+Executor 本轮以 `completed` 结束且最终文本非空时：
 
-字段契约：
+- 插件把成功的 `ask_executor` 工具结果标记为 `concludeTurn`。工具结果落盘后，通过 `agent/turn-stopping` 追加一个不调用模型的 closing step：`step/start → lead 正式 assistant/message → step/end`，然后关闭 turn。executor 的 Markdown **逐字**成为该消息内容，且消息位于合法的开放 step 内，可 cold replay。
+- 若 continuation 通知或学习者 steer 先触发额外的 `agent/pre-step`，插件在模型调用前写入同样的 closing step，并以空消息结束当前 turn；真实学习者输入移到下一 turn，内部通知按既有规则过滤，不丢弃学习者输入，也不让 lead 在 executor 答案后继续推理。
+- 该消息的 `source` 使用 executor 实际使用的 provider 与模型，`stream` 为空数组。
+- lead 不再进行第二次推理：不流式转发 executor 文本，不在回答前加路由头或来源说明，不改写、不总结、不补充。
+- 一次 `ask_executor` 的成功结果恰好追加一次正式回复。重复或迟到的事件不得产生第二条回复，也不得触发额外的 lead turn。
+- GUI、summarizer 看到的历史和 memory 的输入共用这一条回复。
 
-- `requests` 为非空数组，每项是一个具体、可检索的缺口。
-- `source` 为 `course_material`、`study_memory` 或 `earlier_conversation`。
-- `id`、`source`、`need`、`reason` 必填。
-- `suggested_paths`、`expected` 可选；路径只是建议，lead 仍按 explorer 范围规则处理。
-- `context_request` 不得同时夹带学习者答案。
-- Executor 不得只输出孤零零的 `CONTEXT_REQUEST` 标记。
+### 5.5 失败、取消与空输出
 
-### 5.4 `context_supplement`
-
-Lead 完成检索后，向**同一个 executor 线程**发送：
-
-```json
-{
-  "version": 1,
-  "kind": "context_supplement",
-  "round": 1,
-  "final": false,
-  "supplements": [
-    {
-      "request_id": "req-1",
-      "status": "ok",
-      "content": "相关原文、完整内部路径和页码锚点"
-    }
-  ]
-}
-```
-
-规则：
-
-- 每个 request id 必须恰好有一个对应 supplement。
-- `status` 为 `ok`、`not_found`、`error` 或 `timeout`。
-- 失败或超时也返回对应项，使 executor 能判断哪些上下文不可用。
-- 内部 `content` 可包含完整路径和锚点；最终学习者答案不暴露内部路径。
-- `round` 从 1 开始。
-- 第二轮补充时 `final: true`，表示之后必须输出 `answer`。
-
-### 5.5 上下文不足与轮数
-
-- 若缺失的课程资料或历史会影响正确性，executor 先发出具体 `context_request`，而不是直接猜测。
-- 一次 `ask_executor` 最多允许 **两轮 context supplement**。
-- 两轮后仍不足，executor 必须有限作答：说明资料限制，可使用通识但必须标注，不得无限检索。
-- 第二轮后仍返回 `context_request` 属于协议错误。
-- 多个检索需求可放在同一个 request envelope 中；lead 首版串行处理。
-- Executor 不得直接向 lead `sendMessage` 后同步等待，避免 lead 正阻塞在工具调用时形成死锁。
-
-### 5.6 协议纠错与结束状态
-
-- 对 `completed` 但 JSON/schema/协议规则不合法的结果，允许在同一个 executor 线程中纠正 **一次**。
-- 纠正消息只说明协议错误和应返回的格式，不启动新线程，不计入两轮上下文补充。
-- 第二次仍不合法，本次 `ask_executor` 报错；不得把无效文本交给学习者。
-- `aborted`、`error`、`max-tokens`、`refusal` 等非 completed 状态不进入协议纠错。
-- 非 completed 即使带有非空文本，也不能被当成完整成功结果。
-- 初次 activation 与 continuation 使用一致的成功语义。
-
+- 以下情况都不直出：executor 被取消、最终文本为空、stopReason 不是 `completed`。
+- 这些情况下插件向 lead 返回失败说明，lead 可以向学习者说明本轮未能得到回答。
+- 插件不自动重试，也不自动更换 executor 线程；学习者决定是否重新提问。
+- Executor 的部分输出永不进入 memory。未直出且 lead 本轮也没有完成实际最终回复时，不触发该轮 memory 增量；若 lead 对技术失败给出了完整的错误说明，则按普通 completed 管理回合遵守第 11.3 节。
+- executor 线程保留，之后可以继续使用。
 ## 6. 检索、超时与降级
 
 ### 6.1 Summarizer
@@ -295,12 +255,19 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 ### 6.3 检索失败策略
 
 - Summarizer/explorer 出错或超时后，不自动重试。
-- Lead 记录哪部分上下文不可用，使用其余材料让 executor 按有限作答规则继续。
+- 这里的“不重试”指不再次调用 helper 或 executor；DSH 仍可按 provider 的 `retryPolicy` 在同一个模型 step 内重试底层模型请求，图片 offload 恢复与注册表原子文件替换重试也不属于学科任务重跑。
+- Lead 记录哪部分上下文不可用，使用其余材料组装 brief 并继续调用 executor；缺口写入 brief 的“检索缺口”。
 - 不让一个检索 helper 的故障自动阻塞整个学习回合。
 - 不向学习者暴露原始堆栈、凭据、环境细节或冗长诊断。
 - 当前 lead turn 被取消时，上述等待必须可被中止。
 
-### 6.4 Executor 等待
+### 6.4 检索顺序与上下文优先级
+
+- 学科回合中 lead 必须先取相关记忆与相关历史，课程资料按需。
+- 多个来源内容冲突时，最新且成功获取的上下文优先。
+- 检索完成后 lead 才调用 executor。
+
+### 6.5 Executor 等待
 
 - Executor 不设置固定的自动执行超时，因为长推理和脚本计算可能合理存在。
 - 学习者停止、插件卸载、权限系统或底层模型/工具错误仍可结束等待。
@@ -339,7 +306,7 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 
 ### 7.2 每线程串行
 
-- 同一 executor 线程的 initial call、continuation、context supplement、纠错和 close 严格串行。
+- 同一 executor 线程的 initial call、continuation 和 close 严格串行。
 - 不再使用会被并发覆盖的 `childId → 单值 waiter`。
 - waiter 至少关联 child、请求和预期 turn，并有统一 abort/timeout/unload 清理。
 - 同名线程并发创建必须共用同一个创建过程或排队，不能重复创建。
@@ -354,7 +321,7 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 - `list_executors` 只列出当前活跃线程，不混入 retired/unavailable。
 - `close_executor` 是逻辑关闭；若正在运行，先取消并清理，再标记 retired。
 - Lead 只能在学习者明确要求或定义的恢复流程中显式关闭，不得随意删除学习线程。
-- Retired 后的下一次同名 `ask_executor` 会直接创建新 generation。工具结果必须向 lead 标明 `new-generation` 及原因 `retired`，避免 lead 把新线程描述成延续旧推理。
+- Retired 后的下一次同名 `ask_executor` 会直接创建新 generation。代数与原因只保留在注册表和内部结果中，不作为学习者可见前缀；新 executor 不得假装延续旧推理历史。
 - 插件不提供 `delete_executor`，也不物理删除持久 Session。
 
 ### 7.4 冷恢复失败
@@ -365,9 +332,9 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 - 将该 generation 标为 unavailable，并从 `list_executors` 活动列表移除。
 - 持久 Session 保留在磁盘。
 - 返回给 lead 的错误说明发生了什么、线程历史未自动迁移，以及可显式重建同名线程或换名新建。
-- Lead 下一次再次调用同名 `ask_executor`，就是对同名重建的明确选择；此时创建新 generation，工具结果标明 `new-generation` 及原因 `unavailable`。不增加另一套重建命令，也不得假装旧推理历史仍存在。
+- 学习者在后续新请求中再次选择同名主题时，lead 下一次调用同名 `ask_executor` 就是对同名重建的明确选择；此时创建新 generation，原因 `unavailable` 只保留在注册表和内部结果中。不增加另一套重建命令，也不得假装旧推理历史仍存在。
 - Retired 与 unavailable 因而具有相同的“下一次显式同名调用创建新 generation”语义；区别只在 unavailable 的本次恢复调用先报错，retired 通常在下一次调用才发现不活跃。
-- 用户主动取消、暂态模型错误和协议错误不得被误判为“Session 不存在”并触发上述移除。
+- 用户主动取消、空输出、暂态模型错误和非 completed 状态不得被误判为“Session 不存在”并触发上述移除。
 
 ## 8. Executor 长线程与模型路由
 
@@ -375,7 +342,7 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 - 新 helper（summarizer、explorer、memory、executor）创建时继承 lead 当前模型路由。
 - 已存在 executor 后续保持其自身 Session 的模型路由；lead 后来切换模型时，不强制切换旧 executor。
 - 权限跟随 lead 与模型路由是两个独立规则。
-- Executor 的 brief、协议、工具结果和脚本历史可参与其自身 compaction。
+- Executor 的 brief、工具结果和脚本历史可参与其自身 compaction。
 - Summarizer 的完整转录不因其无长度上限而引入截断补丁。
 
 ## 9. 权限传播
@@ -412,7 +379,7 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 
 ### 9.4 离线 executor 对账
 
-- 离线 executor cold resume 后、发送新 brief 或 supplement 前，先与 lead 当前权限对账。
+- 离线 executor cold resume 后、发送新 brief 前，先与 lead 当前权限对账。
 - 对账必须发生在该次新 turn 的模型或工具执行之前。
 - 实现顺序为“恢复 child agent → 写入/核对 sandbox 与 approval → sendMessage 启动新 turn”；不得先 sendMessage 再补权限。
 - 不得只遍历在线 agent，否则离线 executor 会带旧权限复活。
@@ -428,7 +395,7 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 - 对已启动 activation 主动 dispose/abort；continuation waiter 以 abort 结束。
 - 不自动重试，不自动换成新 executor，不因取消删除持久线程。
 - Executor 线程保留，之后可显式继续。
-- 部分 executor 文本不作为最终 answer 交付，也不触发该轮 memory 更新。
+- 取消、空输出或非 completed 时不直出 executor 文本，部分输出也不进入 memory；若 lead 随后形成完整的错误说明，则该管理回复仍按普通 completed turn 处理。
 - 原始中止事件仍留在各自 Session 日志中。
 
 ### 10.2 失败与取消分类
@@ -439,7 +406,6 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 - helper timeout；
 - 模型/网络错误；
 - 非 completed stopReason；
-- 协议错误；
 - Session 不可恢复；
 - 插件卸载。
 
@@ -464,8 +430,9 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 
 - 移除 v1 中“结果会自行到达”的状态注入语义。
 - v2 的 helper 结果由插件等待并传递，正常取消后不应遗留需要 lead 自行等待的后台答案。
-- `sendMessage` continuation 会产生 `subagent-settled` 通知。对仅含本插件 executor 通知的 proposed step，`agent/pre-step` 返回 `reject`，避免唤醒无意义的新模型 turn；若同批有真实学习者消息，则只过滤这些通知并保留真实消息。
+- `sendMessage` continuation 会产生 `subagent-settled` 通知。对仅含本插件 helper 通知的 proposed step，`agent/pre-step` 返回空 `enter` 消息：不调用模型，并让该空 turn 以 `completed` 安静结束，而不是误报为 `blocked`；若同批有真实学习者消息，则只过滤这些通知并保留真实消息。
 - Memory 是独立后台维护，不向 lead 注入虚假的 helper 完成通知。
+- 如果 continuation 通知在本轮结束前触发了额外的 `agent/pre-step`，回复直出在该路径上完成（第 5.4 节），仍恰好一次。
 
 ## 11. Memory 一致性、队列与内容
 
@@ -486,7 +453,7 @@ Lead 完成检索后，向**同一个 executor 线程**发送：
 
 ### 11.3 正常完成轮次的增量
 
-只有包含真实学习者消息和实际最终回复的 completed lead turn 才触发 memory：
+只有包含真实学习者消息和实际最终回复（即成功直出的 executor 回答）的 completed lead turn 才触发 memory：
 
 - 捕获该 turn 发生时的工作区，不能等任务启动时再读取可能变化的 cwd。
 - 捕获真实用户消息、最终回复和待结算的中止消息。
@@ -665,7 +632,6 @@ knowledge_base/
 ## 工作流程
 ## Filesystem & Data
 ## 工具与脚本
-## 上下文请求协议
 ## 输出与引用
 ## 取消、错误与降级
 ## 禁止事项
@@ -674,12 +640,12 @@ knowledge_base/
 要求：
 
 - 明确职责边界和主动行为，适应主动性较强的 agent。
-- Lead 不得解题；executor 不得自行检索；memory 不得编造掌握程度。
-- 用可检查的规则描述何时请求上下文、何时必须回答、何时允许直接管理回复。
-- JSON envelope 字段、两轮上限、一次纠错和 `final` 规则必须在 executor prompt 与插件校验中一致。
+- Lead 不得解题；executor 不得自行检索，也不得请求补充上下文；memory 不得编造掌握程度。
+- Lead prompt 写明：寒暄和线程管理直接回答；学科回合先取相关记忆与相关历史，课程资料按需，检索失败不重试并带缺口继续；brief 使用第 5.2 节的固定分节；学科回合没有过场话，每回合只调用一个 executor。
+- Executor prompt 写明：收到的是分节 brief，最终文本就是学习者可见的 Markdown 回答；信息不足时说明假设和限制并尽力回答。
+- 人设与口吻文案由学习者自己撰写，放在 brief 的“人设/风格要点”中；prompt 不另设一套性格描述。
 - Prompt 中的目录约束是行为规范，不在文档中宣称技术安全边界。
 - 学习者可见回答使用其语言、Markdown 和正常数学格式；内部路径不默认展示。
-
 ## 15. 建议实现结构
 
 保持原生 ESM JavaScript + YAML，不引入不必要的前端、构建系统或通用 LLM loop。建议按职责拆分：
@@ -699,7 +665,6 @@ src/
 │   ├── permissions.js
 │   └── cancellation.js
 ├── executors/
-│   ├── protocol.js
 │   ├── registry.js
 │   └── runtime.js
 └── memory/
@@ -717,10 +682,10 @@ docs/
 
 - `history-reset`：每轮 surface 隔离与 tool pairing。
 - `transcript`：真实历史、final/aborted 状态与 compaction 原事件重建。
-- `broker`：summarizer/explorer、context request/supplement 和降级。
+- `broker`：summarizer/explorer 检索、失败不重试并记录缺口。
 - `children`：初次 activation、continuation、stopReason、waiter 和统一清理。
 - `permissions`：在线热跟随、离线对账、approval never。
-- `protocol`：严格 JSON/schema、两轮限制和一次纠错。
+- `executor runtime`：brief 组装、`completed` 且非空时恰好一次的回复直出，以及失败和重复/迟到事件的处理。
 - `registry`：工作区/lead/线程/generation、LRU 和恢复验证。
 - `memory runtime`：工作区队列、读屏障、中止消息暂存和 120 秒生命周期。
 - `cordis.patch.yml`：五个 preset、Markdown prompt、工具组合和 compaction。
@@ -730,58 +695,43 @@ docs/
 | 配置 | 默认值 |
 |---|---:|
 | executor 活跃线程上限 | 8 / lead Session + 工作区 |
-| context supplement 轮数 | 2 |
-| 协议纠错次数 | 1 |
 | summarizer/explorer 超时 | 300,000 ms |
 | memory 更新超时 | 120,000 ms |
 | executor 自动超时 | 无 |
 
 ## 16. 测试与验收契约
 
-不能再用“立即 resolve 的同步 fake”证明异步生命周期正确。测试至少分三层。
+不能再用“立即 resolve 的同步 fake”证明异步生命周期正确。本轮改动的验证范围只包括新链路及与之直接相关的回归；本节没有列出的独立验收项不纳入本轮，由后续轮次另行安排。
 
-### 16.1 离线单元与可控异步测试
+### 16.1 离线可控异步测试
 
-必须覆盖：
+本轮需要覆盖：
 
-1. answer/context_request/context_supplement schema、额外字段、重复 id 和严格 JSON。
-2. 两轮补充、第三轮请求拒绝、一次协议纠错、非 completed 有文本不算成功。
-3. 当前 turn 排除、真实 final 筛选、aborted 只留用户消息、compaction 后仍读原始事件。
-4. 每轮 surface reset、system 保护、tool pairing、cold replay。
-5. 初次 activation pending、continuation pending、事件延迟、取消、dispose、timeout、unload。
-6. waiter 请求/turn 关联、同名创建去重、每线程串行。
-7. 跨 cwd 恢复隔离、注册表损坏、retired/unavailable、LRU 8。
-8. 在线 running/idle 与离线 continuable 权限对账、升权、降权、approval never、当前 turn 不自动取消。
-9. Memory 工作区级串行、跨 lead 共享写锁、读屏障、cwd 捕获、连续中止累积、超时后未来更新照常。
-10. Memory 超时保留部分落盘修改、不回滚、不自动补写 completed turn 的失败增量；未成功结算的中止消息在重启后仍 pending。
-11. 插件卸载后无 late event 启动新任务。
-12. Retired/unavailable 后同名新 generation 的 lead 可见状态与历史不继承提示。
+1. Brief 组装：七个固定分节及顺序；某项检索失败时写入“检索缺口”并继续，不重试。
+2. `completed` 且非空：工具结果落盘后，在一个不调用模型的 closing step 中恰好追加一条 lead 正式 `assistant/message`，文本逐字一致，`source` 为 executor 的 provider/model，`stream: []`；closing step 的 start/end 完整，cold replay 合法，随后结束 turn。
+3. 重复事件、迟到事件、continuation 通知引起的额外 pre-step：仍只追加一条，不启动新的 lead turn。
+4. 取消、空输出、非 completed：不追加正式回复，不重试，不新建线程，executor 部分输出不进入 memory；lead 后续完整错误说明按普通 completed turn 处理。
+5. 相关回归：每轮 surface reset 与 cold replay、注册表与 LRU、cold resume、scratch、权限对账、取消与卸载、memory 队列。
 
 异步 fake 必须能手动控制 promise、事件顺序、resume、dispose 和错误，不使用固定 sleep 作为主要同步手段。
 
-### 16.2 真实文件、脚本与知识库测试
+### 16.2 真实模型验证
 
-- 在临时工作区验证真实 realpath、目录错误和 junction 路径归属。
-- 验证 `.study-scratch/` 下创建并通过 `uv run` 执行 Python 脚本。
-- 验证 PEP 723 内联依赖与 `UV_CACHE_DIR` 指向 scratch。
-- 验证课程资料、KB 和 memory 的正常 prompt 约束流程。
-- 用代表性 PDF/PPTX/DOCX/XLSX fixture 验证提取、页码、完整覆盖、索引、hash 增量与更新。
-- 不兼容旧 KB/memory，不编写迁移测试。
+使用真实 GLM 模型验证：
 
-### 16.3 真实 DSH 集成验收
+1. 学科回合中 lead 先调用记忆与历史检索工具，再调用一次 executor，没有过场话。
+2. Executor 直接输出 Markdown 回答，不使用 JSON envelope，也不请求上下文；自然 JSON 示例和代码块可以保留，brief 带检索缺口时说明假设和限制并作答。
+3. lead 没有第二次模型推理，GUI 中的回复与 executor 文本逐字一致。
 
-更新当前安装后，在新 Session 中验证：
+### 16.3 新 GUI Session 验收
 
-1. 五个 preset 可加载，插件无启动诊断。
-2. Lead 新一轮看不到旧工作过程，但 summarizer 能取回真实历史。
-3. Lead 独占检索，executor 不读取 KB/memory。
-4. Executor 能发起具体 context request，lead 补充后原线程回答。
-5. 两轮限制、一次纠错、内部 JSON 不直接展示给学习者。
-6. Executor 能在 scratch 创建并运行 Python/uv 脚本。
-7. 权限在线传播与离线 cold resume 对账，approval 始终 never。
-8. 停止生成会取消调用链且线程可继续。
-9. Memory 的正常增量、中止累积、共享队列和超时行为。
-10. DSH 重启后的注册表、executor cold resume 和每轮隔离重放。
+在新 DSH Session 中验证：
+
+1. 回复气泡正常显示，且没有 lead 二次推理产生的额外内容或路由头。
+2. 学习者点击“停止生成”能取消链路，被取消的回合不出现 executor 回复。
+3. Cold replay：重新打开 Session 后，追加的正式回复与每轮隔离视图保持一致。
+
+当前状态：第 16.1 节离线回归及第 16.2 节真实 GLM 初始、continuation 与 cold-resume 检查已通过；第 16.3 节由学习者手动操作，尚未记录通过结果。实际证据见 `docs/VERIFICATION.md`。
 
 ## 17. 安装、重启与发布顺序
 
@@ -798,7 +748,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 推荐提交顺序：
 
 1. orphan 分支根提交：本设计文档与仓库说明。
-2. 核心协议、上下文隔离与 executor runtime。
+2. 上下文隔离、brief 组装、回复直出与 executor runtime。
 3. 权限、取消、注册表与 memory。
 4. 知识库 skill。
 5. 测试、文档和真实安装验证。
@@ -816,38 +766,31 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
 - v1 的 `main`/标签与原目录保持不变，v2 的全部工作位于 orphan `v2` worktree。
-- 不宣称 prompt 目录约束是安全边界，不宣称旧 executor/memory/KB 得到兼容。
+- 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
 
-### 19.1 已落地的生产修复
+### 19.1 本轮设计变更
 
-- Lead 已声明 `sessionQuery` 注入。Executor continuation 由 `subagents.sendMessage` 完成 cold resume，不再用通用 `agents.resume` 代替 subagent 恢复。
-- Lead 的历史隔离过滤器只在空闲 turn 的 step 1 拒绝“仅含 owned helper 通知”的输入；活动 turn 的后续 step 过滤通知并继续生成，避免 executor 完成后 lead 以 `blocked` 结束。
-- 过滤器同时覆盖 continuation 的 `subagent-settled` 与一次性 helper 的 `agent-message`，memory 后台结果不会唤醒额外的 lead turn。
-- 权限 reconciler 的 `agent/created` 与 `agent/disposed` 监听均为全局监听，使 lead scope 能接收独立 child scope 的生命周期事件。离线 child 在新输入前完成 sandbox 与 approval 对账。
-- `SESSION_QUERY_SESSION_NOT_FOUND` 和 `SESSION_QUERY_CORRUPT_SESSION` 进入 unavailable 路径；持久化临时故障不自动切换 generation。
-- 已存在 executor 的新 brief 会重述注册表中的 scratchDir 和 `UV_CACHE_DIR`，避免长线程 compaction 后丢失目录约束。
-- Memory 兼容同 ID Session 投影、缺失事件时间戳及 `interrupted` 中止；lead prompt 禁止直接修改 `memory/`。
-- Lead brief 不得自行扩大学习者要求的范围与深度。Executor 默认直接推理，只对确有必要的数值/符号计算做针对性 Python 验证，不得用工具组织答案或生成、转义、校验最终 JSON envelope。该 prompt 约束不改变第 5 节的现有协议。
+在已有 v2 实现基础上，按学习者确认做了以下调整：
 
-### 19.2 测试入口与验证证据
+- 明确 v2 从零开始：不迁移任何旧对话、memory、scratch 或配置。
+- Lead 保留每轮隔离。寒暄与线程管理由 lead 直接回答；学科回合没有过场话，每回合只调用一个 executor。
+- 学科回合中 lead 必须先用工具获取相关记忆与相关历史，课程资料按需；检索失败不重试，带缺口继续。
+- Brief 改为固定分节的 Markdown（第 5.2 节）；人设性格口吻由学习者自己撰写。
+- 删除严格 JSON 协议、`context_request`、`context_supplement`、协议纠错及对应的两个配置字段。Executor 不再请求上下文，信息不足时说明假设和限制并尽力回答。
+- Executor 成功结果由插件逐字追加为 lead 的正式回复，lead 不再进行第二次推理（第 5.4 节）。
+- Executor 长线程、注册表、LRU、cold resume、scratch、权限传播和取消保持原有设计，见第 7 至第 12 节。
 
-- 隔离 profile `study-v2-test` 已将 `@local/dsh-study-team` 加入 `dsh.profile.bundles`；只有 pnpm link 不会挂载五个 preset。
-- 测试专用 resume runner 校验 cwd，支持 `--permission-mode`，并在 lead 首次 idle 后等待 memory 子任务登记，避免测试进程提前退出。
-- 离线回归为 **102/102 core tests**、**24/24 knowledge-base tests**。五个 preset 的 YAML 组合、测试 overlay 和修改过的 JavaScript 入口通过语法检查。
-- Lead `session-86f3363a-7d2b-48f5-85e8-6e57661ff013` 跨多个新进程续用 generation 1、child `9b7e566d-fada-46c3-9d33-c9b1d0b78ade`，`lastUsedAt` 更新，未出现 `EXECUTOR_UNAVAILABLE` 或缺少 `sessionQuery`。
-- 同一 child 在注册表 scratchDir 中通过 `uv run --no-project` 执行 `int_x2_0_3.py`，解析与数值结果均为 9；后续 lead turn 以 `completed` 交付。
-- Lead `session-c7698391-5e77-4e55-b928-d3474df59abf` 中验证了同一 executor 的 `context_request → context_supplement → answer`，严格协议纠错拒绝了 JSON 前缀和字符串版本号。
-- Lead 切换到 `read-only` 后，离线 child 在新 `turn/start` 前追加对应 sandbox 事件，approval 保持 `never`；测试后恢复 `workspace-write`。
-- 正常 completed 偏好回合启动真实 memory child 并更新偏好文件；内部 `agent-message` 未再唤醒 lead 或引发撤回。
-- 学习者在 Desktop 课程工作区完成了基本链路试用，并发现 executor 过度重复验证、用 Python 生成最终 JSON 的行为。第 19.1 节末尾的 prompt 约束即针对该现象；按学习者要求，尚未进行模型复测。
+### 19.2 验证状态
 
-### 19.3 尚未完成的验收
+- 离线回归为 **101/101 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
+- 新 GUI Session 的气泡、停止生成和重开显示由学习者手动验收，当前未记录通过结果；未使用 CUA。
+- 此前留下的测试记录和会话证据针对的是改动前的协议链路，不能作为本节变更已通过的证据。
+- 实际验证结果由 `docs/VERIFICATION.md` 统一记录。
 
-1. Desktop 的完整验收，包括学习者点击“停止生成”的真实取消链路。
-2. 运行中 child 的在线权限热传播真实验证；当前证据为 spike、单元测试和 cold 对账。
-3. Memory 的 120 秒超时与跨 lead 共享队列真实验证；当前证据为可控异步与文件测试。
-4. 最新 prompt 行为约束的学习者审阅与后续真实模型验证。
+### 19.3 本轮范围之外
 
-详细验证记录见 `docs/VERIFICATION.md`。`.tmp/`、Session、uv cache、scratch 和其他运行时产物不属于提交内容。
+第 16 节未列出的独立验收项（例如运行中 child 的在线权限热传播、memory 120 秒超时与跨 lead 共享队列的真实验证、DSH 重启后的完整验收）不纳入本轮，状态以 `docs/VERIFICATION.md` 为准。
+
+`.tmp/`、Session、uv cache、scratch 和其他运行时产物不属于提交内容。

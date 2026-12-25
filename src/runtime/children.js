@@ -1,5 +1,5 @@
 import { ChildResultError, HelperTimeoutError, StudyTeamError } from './errors.js'
-import { abortError, errorText, makeId, textOf, throwIfAborted } from './utils.js'
+import { abortError, errorText, makeId, rawTextOf, textOf, throwIfAborted } from './utils.js'
 
 function appended(event) {
   return event.surfaceOp === undefined || event.surfaceOp === 'append'
@@ -87,8 +87,8 @@ export class ChildRuntime {
       })
       const result = await resultPromise
       if (result?.stopReason !== 'completed') throw new ChildResultError(spec.label, result, activation.childId)
-      const text = textOf(result.output)
-      if (text.length === 0) {
+      const text = spec.preserveText === true ? rawTextOf(result.output) : textOf(result.output)
+      if (text.trim().length === 0) {
         throw new ChildResultError(spec.label, {
           stopReason: 'error',
           diagnostic: 'completed without a non-empty text answer',
@@ -221,7 +221,7 @@ export class ChildRuntime {
     if (expectedTurn === undefined) return
     if (event.type === 'assistant/message' && event.data?.turn === expectedTurn && appended(event)) {
       const fold = this.folds.get(session.id) ?? { turn: expectedTurn, reply: '' }
-      const text = textOf(event.data.message?.content)
+      const text = rawTextOf(event.data.message?.content)
       if (text.length > 0) fold.reply = text
       this.folds.set(session.id, fold)
       return
@@ -229,7 +229,7 @@ export class ChildRuntime {
     if (event.type !== 'turn/end' || event.data?.turn !== expectedTurn) return
     const stopReason = stopReasonOf(event.data.reason)
     const text = this.folds.get(session.id)?.reply ?? ''
-    if (stopReason === 'completed' && text.length > 0) {
+    if (stopReason === 'completed' && text.trim().length > 0) {
       this.settle(waiter, undefined, { text, childId: waiter.childId })
       return
     }

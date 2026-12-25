@@ -96,24 +96,29 @@ test('missing and outside roots have distinct outcomes and start no child', asyn
   assert.match(refused.text, /Outside the workspace/)
 })
 
-test('request routing is serial and maps helper timeout without retry', async () => {
+test('broker exposes only summarize and explore; no retrieve entry points remain', () => {
+  const h = fixture()
+  assert.equal(typeof h.broker.summarize, 'function')
+  assert.equal(typeof h.broker.explore, 'function')
+  assert.equal(h.broker.retrieve, undefined)
+  assert.equal(h.broker.retrieveAll, undefined)
+})
+
+test('summarize and explore pass the retrieval timeout and reject with the helper error without retry', async () => {
   const timeout = new Error('late')
   timeout.kind = 'timeout'
   timeout.code = 'HELPER_TIMEOUT'
   const h = fixture({ error: timeout })
-  const result = await h.broker.retrieveAll(h.agent, [{
-    id: 'req-1', source: 'earlier_conversation', need: 'x', reason: 'y',
-  }], new AbortController().signal)
-  assert.equal(result[0].status, 'timeout')
+  const signal = new AbortController().signal
+  await assert.rejects(h.broker.summarize(h.agent, 'old context', signal), error => error.code === 'HELPER_TIMEOUT')
   assert.equal(h.calls.runs.length, 1)
-})
+  assert.equal(h.calls.runs[0].timeoutMs, resolveConfig().retrievalTimeoutMs)
 
-test('study_memory requests default to memory only', async () => {
-  const h = fixture()
-  const result = await h.broker.retrieve(h.agent, {
-    id: 'req-1', source: 'study_memory', need: 'preference', reason: 'style',
-  }, new AbortController().signal)
-  assert.equal(result.status, 'ok')
-  assert.match(h.calls.runs[0].prompt, /- C:\\study\\memory/)
-  assert.doesNotMatch(h.calls.runs[0].prompt, /- C:\\study\\knowledge_base/)
+  const explorer = fixture({ error: timeout })
+  await assert.rejects(
+    explorer.broker.explore(explorer.agent, 'find material', undefined, signal),
+    error => error.code === 'HELPER_TIMEOUT',
+  )
+  assert.equal(explorer.calls.runs.length, 1)
+  assert.equal(explorer.calls.runs[0].timeoutMs, resolveConfig().retrievalTimeoutMs)
 })

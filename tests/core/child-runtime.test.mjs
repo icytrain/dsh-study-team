@@ -38,12 +38,55 @@ test('initial completed result returns text and disposes exactly once', async ()
   assert.equal(disposed, 1)
 })
 
+function activationContext(output, { stopReason = 'completed' } = {}) {
+  let disposed = 0
+  const ctx = baseContext({
+    subagents: {
+      startActivation: async () => ({
+        childId: 'child-1',
+        result: Promise.resolve({ stopReason, output }),
+        dispose: async () => { disposed += 1 },
+      }),
+    },
+  })
+  return { ctx, disposed: () => disposed }
+}
+
+const runSpec = extra => ({ label: 'executor', preset: 'study-executor', prompt: 'x', parent, signal: new AbortController().signal, ...extra })
+
+test('preserveText keeps leading/trailing whitespace and code blocks verbatim; default still trims', async () => {
+  const text = '\n\n  ## Answer\n\n  ```python\n  print(1)\n  ```\n\n'
+  const h = activationContext([{ type: 'text', text }])
+  const runtime = new ChildRuntime(h.ctx)
+  assert.equal((await runtime.run(runSpec({ preserveText: true }))).text, text)
+  assert.equal((await runtime.run(runSpec())).text, text.trim())
+  assert.equal(h.disposed(), 2)
+})
+
+test('preserveText joins multiple text blocks with the raw line break instead of trimming each', async () => {
+  const h = activationContext([{ type: 'text', text: '\n first\n' }, { type: 'text', text: '\nsecond \n' }])
+  const runtime = new ChildRuntime(h.ctx)
+  assert.equal((await runtime.run(runSpec({ preserveText: true }))).text, '\n first\n\n\nsecond \n')
+  assert.equal((await runtime.run(runSpec())).text, 'first\n\n\nsecond')
+})
+
+test('whitespace-only output is rejected with and without preserveText', async () => {
+  for (const preserveText of [true, false]) {
+    const h = activationContext([{ type: 'text', text: ' \n\t ' }])
+    await assert.rejects(
+      new ChildRuntime(h.ctx).run(runSpec({ preserveText })),
+      error => error.code === 'CHILD_NOT_COMPLETED' && error.stopReason === 'error' && error.childId === 'child-1',
+    )
+    assert.equal(h.disposed(), 1)
+  }
+})
+
 test('non-completed output is not accepted even when text exists', async () => {
   const ctx = baseContext({
     subagents: {
       startActivation: async () => ({
         childId: 'child-1',
-        result: Promise.resolve({ stopReason: 'max-tokens', output: [{ type: 'text', text: '{"partial"' }] }),
+    result: Promise.resolve({ stopReason: 'max-tokens', output: [{ type: 'text', text: 'partial answer' }] }),
         dispose: async () => {},
       }),
     },
@@ -125,6 +168,46 @@ test('continuation resolves from the matching turn fold', async () => {
   })
   runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
   assert.equal((await pending).text, 'continued answer')
+})
+
+function completeTurn(runtime, text) {
+  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/start', data: { turn: 2 } })
+  if (text !== undefined) {
+    runtime.onSessionEvent({ id: 'child-1' }, {
+      type: 'assistant/message', surfaceOp: 'append',
+      data: { turn: 2, message: { content: [{ type: 'text', text }] } },
+    })
+  }
+  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+}
+
+async function pendingContinuation() {
+  const accepted = deferred()
+  const ctx = continuationContext(async () => { accepted.resolve(); return 'message-1' }, () => {})
+  const runtime = new ChildRuntime(ctx)
+  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: new AbortController().signal })
+  await accepted.promise
+  return { runtime, pending }
+}
+
+test('continuation keeps leading and trailing whitespace of the folded reply', async () => {
+  const text = '\n\n  ## Continued\n\n  ```json\n  {"a": 1}\n  ```\n  \n'
+  const { runtime, pending } = await pendingContinuation()
+  completeTurn(runtime, text)
+  assert.equal((await pending).text, text)
+})
+
+test('whitespace-only continuation replies are still rejected at turn end', async () => {
+  const blank = await pendingContinuation()
+  completeTurn(blank.runtime, ' \n\t ')
+  await assert.rejects(blank.pending, error => error.code === 'CHILD_NOT_COMPLETED' && error.stopReason === 'completed')
+
+  const silent = await pendingContinuation()
+  completeTurn(silent.runtime)
+  await assert.rejects(
+    silent.pending,
+    error => error.code === 'CHILD_NOT_COMPLETED' && error.diagnostic === 'completed without a non-empty text answer',
+  )
 })
 
 test('accepted continuation abort interrupts the same child and rejects without a late answer', async () => {
