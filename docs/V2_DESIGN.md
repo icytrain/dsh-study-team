@@ -16,12 +16,11 @@
 
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
 - v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
-- 原仓库的 `main`、提交 `059dfb0` 和标签 `v1` 保持不变。
-- v2 使用同一个仓库中的 **orphan 分支 `v2`**，从新的根提交开始，不继承 v1 文件历史。
-- v2 使用独立 worktree：`../dsh-study-team-v2/`。因此 v1 与 v2 可以同时存在、分别查看和测试。
+- v1 由 `v1` 分支和 `v1.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
+- v2 的直出前基线由 `v2.0` tag 标记，`v2.1` 标记当前直出版本。`main` 已指向 v2.1，`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
 - 不迁移或恢复 v1 executor Session，不兼容 v1 executor 标签或 pool。
-- 旧 `memory/` 将由学习者删除，v2 不兼容旧 memory 文件结构。
-- 旧 `knowledge_base/` 将由学习者删除并重新建立，v2 不兼容旧知识库格式。
+- 旧 `memory/` 不由插件迁移或清理，v2 不兼容旧 memory 文件结构。
+- 旧 `knowledge_base/` 由学习者备份后重新建立，v2 不兼容旧知识库格式。
 - 包名继续使用 `@local/dsh-study-team`。
 - 继续提供五个 preset id：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。
 
@@ -765,7 +764,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 知识库新格式与增量更新测试通过。
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
-- v1 的 `main`/标签与原目录保持不变，v2 的全部工作位于 orphan `v2` worktree。
+- `main` 指向 v2.1；v1 由 `v1` 分支与 `v1.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
@@ -785,7 +784,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 ### 19.2 验证状态
 
 - 离线回归为 **101/101 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
-- 新 GUI Session 的气泡、停止生成和重开显示由学习者手动验收，当前未记录通过结果；未使用 CUA。
+- 学习者已报告 GUI happy path 可用；停止生成、旧回合与内部空回合显示等完整 GUI 检查仍未全部记录，未使用 CUA。
 - 此前留下的测试记录和会话证据针对的是改动前的协议链路，不能作为本节变更已通过的证据。
 - 实际验证结果由 `docs/VERIFICATION.md` 统一记录。
 

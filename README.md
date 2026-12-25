@@ -1,67 +1,142 @@
-# @local/dsh-study-team v2
+# Study Team
 
-> **Implementation in progress.** This orphan branch is a clean rewrite, not a
-> patched v1. The authoritative behavior contract is
-> [docs/V2_DESIGN.md](docs/V2_DESIGN.md).
+Study Team 是 DeepSeek Harness（DSH）的课程学习插件，提供课程知识库、学习记忆和助教团队。它把课件整理为可检索、可按页码回查的 Markdown 知识库，并在学习问答中结合记忆与历史，由 executor 直接给出最终回答。
 
-The bundle keeps the five v1 preset ids while replacing their runtime design:
+包名：`@local/dsh-study-team`。
 
-- `study-lead` isolates each learner turn and brokers all memory, history, and
-  course lookup before a subject turn.
-- `study-summarizer` filters complete, faithful conversation transcripts.
-- `study-explorer` performs read-only workspace retrieval.
-- `study-executor` answers from a sectioned Markdown brief and runs Python
-  through `uv run` in `.study-scratch/`.
-- `study-memory` incrementally maintains the workspace's shared learning state.
+## 功能
 
-The rewritten `course-knowledge-base` skill lives under
-`skills/course-knowledge-base/`. It creates one workspace-level knowledge base
-with document notes, source extracts, and a topic index.
+- **课程知识库**：支持 PDF、PPTX、DOCX、XLSX；生成整理笔记、带锚点的原文提取和主题索引。
+- **学习记忆**：按工作区保存学习偏好、掌握证据、未决问题和常见错误。
+- **助教团队**：lead 负责检索与编排，executor 负责学科推理并直接输出 Markdown 答案。
+- **持续学科线程**：同一主题可复用 executor 的推理历史和 scratch 产物。
+- **增量更新**：来源未变化的课件自动跳过，内容变化时重新提取并更新笔记。
 
-## Subject turns
+## 前置要求
 
-- Small talk and executor-thread management are answered by the lead directly.
-  A subject turn has no filler text and uses exactly one executor.
-- Before calling the executor, the lead retrieves relevant memory and relevant
-  history with tools; course material is fetched when needed. A failed lookup is
-  not retried and is recorded as a gap in the brief.
-- The brief is Markdown with fixed sections: exact request, relevant history,
-  relevant memory, course material with anchors, persona and style notes,
-  retrieval gaps, and scope limits. The persona text is written by the learner.
-- The executor does not request more context. With missing information it
-  states its assumptions and limits and answers as well as it can.
-- When the executor completes with non-empty text, the plugin appends that
-  Markdown verbatim as the lead's reply. The lead does not reason a second
-  time. Cancelled, empty, or non-completed results are not delivered and are
-  not retried.
+- DeepSeek Harness `0.3.0-rc.5`（开发与验证基线）。
+- Windows Desktop 是当前主要验证环境。
+- 构建知识库或执行 Python 时需要 `uv`；依赖由脚本通过 `uv run` 和 PEP 723 管理，不需要手动 `pip install`。
+- 一个可用的模型提供商配置。
 
-## Compatibility
+## 安装插件
 
-- DSH `0.3.0-rc.5` is the development and verification baseline.
-- Nothing is migrated from v1 or from earlier v2 runs: conversations, memory,
-  scratch files, knowledge-base format, and plugin configuration.
-- Runtime file boundaries are prompt-level behavioral constraints, not a claim
-  of protection against malicious prompt injection.
+1. 在 DSH 中打开 **Plugins → Add plugin**。
+2. 选择本仓库根目录，即包含 `package.json` 和 `cordis.patch.yml` 的目录。
+3. 按安装结果决定是否重启 DSH；如果不确定，重启一次最稳妥。
+4. 新建 Session，确认可以选择 **Study lead**。
 
-## Development layout
+插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study lead**，其余四个用于内部协作和诊断。
 
-| Path | Purpose |
-|---|---|
-| `cordis.patch.yml` | Five preset declarations and role prompts. |
-| `src/` | Lead context, executor, permission, cancellation, and memory runtimes. |
-| `skills/course-knowledge-base/` | Versioned knowledge-base skill source. |
-| `tests/` | Controlled-async, filesystem, script, and knowledge-base tests. |
-| `docs/V2_DESIGN.md` | Agreed product and implementation contract. |
-| `docs/DETAIL.md` | User-facing overview. |
+## 安装课程知识库 skill
 
-## Verification
+仓库内的 `skills/course-knowledge-base/` 是 skill 源码。**仅安装插件不等于已经在个人目录启用该 skill。**
+
+1. 将 `skills/course-knowledge-base/` 复制为：
+   `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。
+2. 如果目标目录已经存在，先备份你的旧 skill，不要直接覆盖后继续。
+3. 重载 skill 或重启 DSH。
+4. 在新 Session 中确认可以调用 `/course-knowledge-base`。
+
+## 快速开始
+
+### 1. 选择工作区
+
+选择一个课程工作区根目录，例如 `D:\courses\calculus`。默认会在该目录下创建 `knowledge_base/`、`memory/`、`.study-scratch/` 和 `.study-team/`。
+
+原始课件只读，不会被修改、移动或删除。
+
+### 2. 构建课程知识库
+
+建议在**标准/编程 Session**中运行知识库 skill，而不是让 Study lead 负责构建：
+
+```text
+/course-knowledge-base @D:\courses\calculus\materials
+```
+
+也可以一次传入多个文件：
+
+```text
+/course-knowledge-base @D:\courses\calculus\第01讲.pptx @D:\courses\calculus\第02讲.pdf
+```
+
+完成后查看：
+
+- `knowledge_base/index.md`：文档与主题入口；
+- `knowledge_base/notes/`：每份资料一篇整理笔记；
+- `knowledge_base/_extract/`：带页码、张号、块号或工作表行号的原文提取。
+
+Skill 会在完成前运行结构自检；如有无法识别的图片、页面或其他提醒，应在最终回复中明确说明。
+
+### 3. 开始学习问答
+
+新建 Session，选择 **Study lead**，然后直接提问，例如：
+
+```text
+请解释广义积分的比较判别法，并用第 20 讲中的一个例子说明。
+```
+
+Lead 会先获取相关记忆与历史，课程资料按需检索，然后把固定分节的 brief 交给一个 executor。Executor 的最终 Markdown 会原样成为 assistant 回复，不再由 lead 改写。
+
+同一主题继续提问即可复用 executor 线程，例如：
+
+```text
+那收敛但函数本身不趋于零的例子呢？
+```
+
+### 4. 增量更新知识库
+
+课件新增或变化后，在标准/编程 Session 中再次运行相同的 skill 命令：
+
+- 路径和 SHA-256 未变且笔记存在：自动跳过；
+- 同一来源内容变化：沿用原 slug 更新提取和笔记；
+- 新增资料：加入同一个工作区知识库；
+- 来源文件消失：增量模式不会自动删除既有笔记。
+
+## 配置助教人设
+
+当前没有独立的 GUI 人设配置项。需要自定义性格、口吻或教学风格时，在插件 `cordis.patch.yml` 的 `preset-study-lead` 人设 `prefix` 中添加你的内容。
+
+只添加风格和教学偏好，不要删除已有的职责、检索和交付规则。Lead 会把其中与当前任务相关的要点写入 executor brief。升级插件前先备份你自行添加的人设。
+
+## 数据目录
+
+| 目录 | 用途 | 使用注意 |
+|---|---|---|
+| `knowledge_base/` | 课程笔记、原文提取、元数据和索引 | 用于检索与回查；不要手工当作新的课程输入重复导入 |
+| `memory/` | 工作区共享的学习状态 | 由 memory agent 增量维护，不同 lead Session 可共享 |
+| `.study-scratch/` | Executor 脚本、计算产物和 uv 缓存 | 不会自动清理；确认不再需要后可自行整理 |
+| `.study-team/` | Executor 注册表和 memory 待结算状态 | 内部状态，不建议手工编辑 |
+
+Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。关闭或 LRU 淘汰是逻辑操作，不会物理删除 Session 或 scratch 文件。
+
+可以用自然语言管理线程，例如：
+
+```text
+现在有哪些学习线程？
+关闭“微分中值定理”这个学习线程。
+```
+
+## 升级与卸载
+
+升级时分别更新插件 bundle 和个人 skill 目录，并按需要重启 DSH。先备份自定义人设和知识库。
+
+禁用或移除插件不会自动删除已经生成的知识库、memory、scratch、executor Session 或其他学习数据；需要删除时请自行确认目录后再操作。
+
+## 兼容性
+
+- 不迁移旧对话、executor Session、memory、scratch、知识库或插件配置。
+- 旧格式知识库需要备份后重新建立，不会原地迁移。
+- 文件目录和用途主要通过 prompt 约束，不是抵御恶意提示词注入的安全边界。
+- 学习链路主要传递文字；图片在知识库构建阶段查看并转录，无法可靠转录的内容应记为缺口。
+
+## 开发与验证
 
 ```powershell
 node --test tests/core
 uv run --no-project tests/knowledge-base/run_tests.py
 ```
 
-Verification covers offline tests, the real GLM model, and a new GUI session
-(reply bubble, no second lead inference, cancellation, cold replay). Current
-results and any remaining limits are recorded in
-[docs/VERIFICATION.md](docs/VERIFICATION.md).
+- [设计与行为契约](docs/V2_DESIGN.md)
+- [验证记录](docs/VERIFICATION.md)
+- [插件展示简介](docs/DETAIL.md)

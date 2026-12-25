@@ -1,93 +1,41 @@
-# Study team v2
+# Study Team
 
-Study team provides five agent presets for course learning. Select **Study lead**
-(`study-lead`) for the composed workflow. The other four presets remain available
-for isolated diagnostics.
+Study Team 是 DeepSeek Harness 的课程学习插件，提供课程知识库、学习记忆和助教团队。
 
-## What it does
+## 功能
 
-- Isolates each lead turn while retaining the complete underlying Session log.
-- Answers small talk and executor-thread management itself.
-- Before a subject turn, retrieves relevant shared memory and earlier real
-  learner/final-reply history with tools, plus course material when needed.
-- Passes these to exactly one executor per subject turn in a sectioned Markdown brief.
-- Delivers the executor's Markdown reply verbatim, without rewriting it.
-- Creates and runs Python scripts with `uv run` under `.study-scratch/`.
-- Updates concise learning state incrementally after completed lead turns.
+- 将 PDF、PPTX、DOCX、XLSX 整理为带页码或内容锚点的 Markdown 知识库。
+- 按工作区维护学习偏好、掌握证据、未决问题和常见错误。
+- Lead 获取相关历史、记忆和课程资料，Executor 负责学科推理。
+- Executor 的最终 Markdown 原样成为 assistant 回复，不再由 lead 二次改写。
+- 同一主题可以复用持久 executor 线程和 scratch 产物。
 
-## Roles
+## 快速开始
 
-| Preset | Responsibility |
+1. 在 **Plugins → Add plugin** 中安装本仓库，并将 `skills/course-knowledge-base/` 复制到个人 DSH skill 目录。
+2. 在标准/编程 Session 中使用 `/course-knowledge-base` 构建或更新知识库。
+3. 新建 Session 并选择 **Study lead**，开始学习问答。
+
+完整的安装、配置、目录和升级说明见仓库根目录的 [README.md](../README.md)。
+
+## 五个 Preset
+
+| Preset | 职责 |
 |---|---|
-| `study-lead` | Scheduling, retrieval, management replies, and final delivery. |
-| `study-summarizer` | Faithful filtering of earlier real turns; no artificial input/output character caps. |
-| `study-explorer` | Read-only retrieval from selected workspace directories. |
-| `study-executor` | Reasoning and scratch Python execution from the lead's brief. |
-| `study-memory` | Evidence-based incremental updates to the workspace's shared `memory/`. |
+| `study-lead` | 编排、检索、线程管理和最终交付；日常使用选择此项 |
+| `study-summarizer` | 筛选相关真实历史，不回答问题 |
+| `study-explorer` | 只读检索指定目录并返回来源锚点 |
+| `study-executor` | 学科推理、解释、批改和必要的 Python 计算 |
+| `study-memory` | 增量维护工作区共享学习状态 |
 
-## Subject turns
+后四个 preset 主要用于内部协作和诊断。
 
-A subject turn has no filler text. The lead first retrieves relevant memory and
-relevant history; course material is fetched only when needed. A failed lookup is
-not retried, and the brief records it as a gap. When sources disagree, the most
-recent successfully retrieved context wins.
+## 数据与兼容性
 
-The brief always has the same Markdown sections: exact request, relevant
-history, relevant memory, course material with anchors, persona and style notes,
-retrieval gaps, and scope limits. The persona and tone text is written by you.
+- 原始课件只读，不会自动修改、移动或删除。
+- `knowledge_base/` 保存课程笔记与原文提取，`memory/` 保存学习状态。
+- `.study-scratch/` 保存脚本、计算产物和 uv 缓存，`.study-team/` 保存内部注册状态。
+- 不迁移旧对话、memory、scratch、知识库或插件配置；旧知识库需要备份后重建。
+- 基线环境为 DSH `0.3.0-rc.5` / Windows，知识库与 Python 操作需要 `uv`。
 
-The executor does not ask for more context. If information is missing, it states
-its assumptions and limits and answers as well as it can. When the executor
-finishes with a non-empty reply, that reply becomes the lead's answer word for
-word; the lead adds nothing before or after it. A cancelled, empty, or failed
-run produces no answer and is not retried automatically; you can ask again.
-
-## Executor threads
-
-Each lead Session and workspace has at most eight active executor generations by
-default. The least recently used generation is logically closed above that limit.
-Closing or eviction does not delete the persistent Session or scratch files.
-A later same-name call creates a new generation rather than claiming to continue
-the old reasoning.
-
-Helper completion notices are not shown as learner answers.
-
-## Python and files
-
-Executors use Python only through `uv run --no-project`. PEP 723 inline
-dependencies are allowed. The uv cache is `.study-scratch/uv-cache/`; each thread
-generation gets a separate script directory. Scratch files are not automatically
-deleted.
-
-The plugin uses prompt-level file-purpose constraints for benign inputs. It does
-not claim protection against malicious prompt injection. Delegated children
-follow the lead's sandbox permissions, while approval remains `never`.
-
-## Memory
-
-All lead conversations in one workspace share `memory/`. Writes serialize per
-workspace. Memory updates time out after 120 seconds; a timed-out increment is
-abandoned, later turns start new incremental agents, and edits already written
-remain on disk. Aborted learner messages persist as pending until included in a
-successful later update. Partial executor output never enters memory. A turn
-without any completed lead reply does not trigger a memory update; a completed
-lead error explanation follows the ordinary completed-turn rule.
-
-## Course knowledge base
-
-The repository also versions `skills/course-knowledge-base/`. It creates one
-workspace-level `knowledge_base/` with document notes, anchored source extracts,
-and a topic index. PDF, PPTX, DOCX, and XLSX are supported. Updates use source
-paths and SHA-256 hashes. Old knowledge bases and old memory formats are not
-migrated.
-
-## Compatibility and verification
-
-The development baseline is DSH `0.3.0-rc.5` on Windows. Nothing is migrated:
-conversations, memory, scratch files, knowledge bases, and configuration. The
-current change (offline tests, the real GLM model, and a new GUI session) is
-pending verification in this round.
-
-See [V2_DESIGN.md](V2_DESIGN.md) for the behavior contract and
-[VERIFICATION.md](VERIFICATION.md) for the current evidence and any remaining
-live-verification limits.
+离线测试和真实 GLM 的初始、continuation、cold-resume 链路均已通过；学习者报告 GUI happy path 可用。详细证据与剩余检查见 [VERIFICATION.md](VERIFICATION.md)。

@@ -1,9 +1,10 @@
 # v2 verification record
 
 > Status: the plain-Markdown executor/direct-delivery redesign passes offline
-> tests and real GLM initial, continuation, and cold-resume checks. GUI rendering
-> and the GUI stop button are intentionally left for the learner to perform; CUA
-> was not used. The older independent acceptance items remain out of scope.
+> tests and real GLM initial, continuation, and cold-resume checks. The learner
+> reports that the GUI happy path works. Stop-generation and the remaining
+> detailed GUI checks are not fully recorded. CUA was not used, and the older
+> independent acceptance items remain out of scope.
 
 ## Baseline and implementation contract
 
@@ -100,10 +101,11 @@ migration compatibility requirement.
 
 ## GUI verification assigned to the learner
 
-CUA access was denied and the learner explicitly chose to operate the GUI. No
-GUI result is claimed here. Use a fresh DSH process if necessary to ensure the
-linked worktree is loaded, then use a new Session with **Study lead**, an empty
-workspace, and `GLM-5.4` at low effort:
+CUA access was denied and the learner explicitly chose to operate the GUI. The
+learner subsequently reported that the happy path works. Full GUI acceptance is
+not claimed here. Use a fresh DSH process if necessary to ensure the linked
+worktree is loaded, then use a new Session with **Study lead**, an empty
+workspace, and `GLM-5.4` at low effort for the remaining checks:
 
 1. Ask the derivative question above. Confirm that the final Markdown appears as
    a normal assistant bubble, including the JSON code block, with no lead preface
@@ -121,7 +123,7 @@ workspace, and `GLM-5.4` at low effort:
    retrieval has a visible pending/activity state and tool outputs stay collapsed
    rather than appearing as lead prose.
 
-Record the learner's result here before calling GUI acceptance complete.
+Record the remaining results here before calling full GUI acceptance complete.
 
 ## Out of scope for this change
 
