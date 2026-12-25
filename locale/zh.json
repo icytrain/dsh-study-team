@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "学习助教 agent presets",
+    "description": "提供五个学习助教 preset：只做调度的主 agent、上文摘要 agent、资料探索 agent、负责真正思考的执行 agent，以及在每次回复后维护学习记忆的记忆 agent。",
+    "detail": "docs/DETAIL.md"
+  }
+}

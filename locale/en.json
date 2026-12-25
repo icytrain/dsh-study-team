@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Study team agent presets",
+    "description": "Adds five agent presets for a study assistant: a lead that only schedules work, a context summarizer, a material explorer, an executor that does the thinking, and a memory agent that maintains the study memory after each reply.",
+    "detail": "docs/DETAIL.md"
+  }
+}

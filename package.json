@@ -1,0 +1,29 @@
+{
+  "name": "@local/dsh-study-team",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A study-assistant agent team: a scheduling lead, a context summarizer, a material explorer, a thinking executor, and a self-maintaining study memory.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./lead": "./lead.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lead.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "tests",
+    "icon.svg",
+    "LICENSE"
+  ],
+  "license": "LicenseRef-MITNC-1.0",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
