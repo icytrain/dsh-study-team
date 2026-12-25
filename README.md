@@ -133,7 +133,7 @@ Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。
 ## 开发与验证
 
 ```powershell
-node --test tests/core
+node --test "tests/core/*.test.mjs"
 uv run --no-project tests/knowledge-base/run_tests.py
 ```
 

@@ -1,12 +1,12 @@
 {
   "name": "@local/dsh-study-team",
-  "version": "2.0.0",
+  "version": "2.1.1",
   "private": true,
   "description": "A study-assistant team with isolated lead turns, brokered context, persistent executors, and shared learning memory.",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/core && uv run --no-project tests/knowledge-base/run_tests.py",
-    "test:core": "node --test tests/core",
+    "test": "node --test \"tests/core/*.test.mjs\" && uv run --no-project tests/knowledge-base/run_tests.py",
+    "test:core": "node --test \"tests/core/*.test.mjs\"",
     "test:kb": "uv run --no-project tests/knowledge-base/run_tests.py"
   },
   "exports": {

@@ -123,15 +123,26 @@ export class ChildRuntime {
 
   async expectedTurnOf(childId) {
     const live = this.ctx.agents.get(childId)
-    if (live !== undefined) return this.ctx.agents.turnBoundaryOf(live.session).lastTurn + 1
+    if (live !== undefined) {
+      const boundary = this.ctx.agents.turnBoundaryOf(live.session)
+      // sendMessage steers into an open turn; an idle child starts the next one.
+      return boundary.openTurnStartSeq == null ? boundary.lastTurn + 1 : boundary.lastTurn
+    }
     const query = this.ctx.get('sessionQuery')
     if (query === undefined) return undefined
     const snapshot = await query.readSession(childId)
     let last = 0
+    let openTurn
     for (const event of snapshot.events ?? []) {
-      if (event.type === 'turn/start' || event.type === 'turn/end') last = Math.max(last, event.data.turn)
+      if (event.type === 'turn/start') {
+        last = Math.max(last, event.data.turn)
+        openTurn = event.data.turn
+      } else if (event.type === 'turn/end') {
+        last = Math.max(last, event.data.turn)
+        if (openTurn === event.data.turn) openTurn = undefined
+      }
     }
-    return last + 1
+    return openTurn ?? last + 1
   }
 
   async continue(spec) {
@@ -212,7 +223,9 @@ export class ChildRuntime {
   onSessionEvent(session, event) {
     const waiter = this.waiters.get(session.id)
     if (waiter === undefined) return
-    if (event.type === 'turn/start' && (waiter.expectedTurn === undefined || event.data.turn === waiter.expectedTurn)) {
+    // The child may finish its open turn before the steer is admitted, moving
+    // this request to a newer turn than the one selected by expectedTurnOf().
+    if (event.type === 'turn/start' && (waiter.expectedTurn === undefined || event.data.turn >= waiter.expectedTurn)) {
       waiter.expectedTurn = event.data.turn
       this.folds.set(session.id, { turn: event.data.turn, reply: '' })
       return

@@ -23,13 +23,13 @@
 Run from the v2 worktree:
 
 ```powershell
-node --test tests/core
+node --test "tests/core/*.test.mjs"
 uv run --no-project tests/knowledge-base/run_tests.py
 ```
 
 Final results:
 
-- **101/101 core tests pass**.
+- **104/104 core tests pass**.
 - **24/24 knowledge-base tests pass**.
 - JavaScript entry points, integration runners, `package.json`, and locale JSON
   pass syntax parsing.
@@ -54,6 +54,18 @@ New direct-delivery coverage includes:
 - Quiet completion of internal-only helper-notification turns.
 - Existing registry, cold-recovery, permission, cancellation, memory, scratch,
   and knowledge-base behavior remains covered by the regression suite.
+
+## v2.1.1 continuation and delivery fixes
+
+- Live and cold-resumed executors with an unfinished turn now continue in that
+  turn instead of waiting forever for a nonexistent next turn. A newer turn is
+  also accepted when admission races the previous turn ending.
+- Delivery requeues only real learner steering. Internal settlement notices and
+  runtime-context messages are not fed back into the lead inbox, preventing an
+  extra empty completed turn while preserving learner input.
+- Regression coverage includes live open turns, persisted open turns, the
+  newer-turn admission race, and the real claimed-plus-runtime-context listener
+  chain with mixed settlement and learner messages.
 
 ## Real GLM initial and cold-resume verification
 

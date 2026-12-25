@@ -143,10 +143,11 @@ test('history reset cannot refill messages after delivery defers mixed notice an
   acceptTool(h)
   const notice = { role: 'user', source: { kind: 'subagent-settled', senderSessionId: 'child-1' }, content: [] }
   const steering = { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'interrupting question' }] }
+  const runtime = { role: 'user', source: { kind: 'runtime-context' }, content: [] }
   const payload = { agent: h.agent, messages: [notice, steering], turn: 3, step: 3, signal: h.exec.signal }
   const decision = await historyListener(
     payload,
-    () => h.listeners.preStep[0].listener(payload, async () => ({ kind: 'enter', messages: [steering] })),
+    () => h.listeners.preStep[0].listener(payload, async () => ({ kind: 'enter', messages: [notice, steering, runtime] })),
   )
   assert.deepEqual(decision, { kind: 'enter', messages: [] })
   assert.deepEqual(h.followups, [steering])

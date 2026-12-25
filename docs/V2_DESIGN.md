@@ -16,8 +16,8 @@
 
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
 - v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
-- v1 由 `v1` 分支和 `v1.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
-- v2 的直出前基线由 `v2.0` tag 标记，`v2.1` 标记当前直出版本。`main` 已指向 v2.1，`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
+- v1 由 `v1` 分支和 `v1.0.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
+- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.1`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
 - 不迁移或恢复 v1 executor Session，不兼容 v1 executor 标签或 pool。
 - 旧 `memory/` 不由插件迁移或清理，v2 不兼容旧 memory 文件结构。
 - 旧 `knowledge_base/` 由学习者备份后重新建立，v2 不兼容旧知识库格式。
@@ -764,7 +764,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 知识库新格式与增量更新测试通过。
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
-- `main` 指向 v2.1；v1 由 `v1` 分支与 `v1.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
+- `main` 指向 v2.1.1；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
@@ -783,7 +783,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 
 ### 19.2 验证状态
 
-- 离线回归为 **101/101 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
+- 离线回归为 **104/104 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
 - 学习者已报告 GUI happy path 可用；停止生成、旧回合与内部空回合显示等完整 GUI 检查仍未全部记录，未使用 CUA。
 - 此前留下的测试记录和会话证据针对的是改动前的协议链路，不能作为本节变更已通过的证据。
 - 实际验证结果由 `docs/VERIFICATION.md` 统一记录。
@@ -793,3 +793,9 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 第 16 节未列出的独立验收项（例如运行中 child 的在线权限热传播、memory 120 秒超时与跨 lead 共享队列的真实验证、DSH 重启后的完整验收）不纳入本轮，状态以 `docs/VERIFICATION.md` 为准。
 
 `.tmp/`、Session、uv cache、scratch 和其他运行时产物不属于提交内容。
+
+### 19.4 v2.1.1 续写与交付修复
+
+- 续写现在识别在线或持久日志中的未结束 turn，避免把 steer 错配到下一 turn 后永久等待；准入竞争下也接受更新的 turn。
+- Delivery 只重新排队真实学习者输入，不再把内部 settlement 通知反馈给 lead，避免额外空 completed turn。
+- 本轮新增对应可控异步回归；真实 GLM 与 GUI 验证记录不因本轮代码变化而自动扩大。

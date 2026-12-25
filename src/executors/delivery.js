@@ -16,13 +16,13 @@ export class ExecutorDelivery {
       if (!signal.aborted) await this.finalize(agent, turn)
     })
     // Next-step input skips turn-stopping. Close through a model-less step here;
-    // defer any real steering to the next turn instead of calling the lead again.
+    // defer real learner steering, but never requeue helper/runtime notifications.
     ctx.on('agent/pre-step', async ({ agent, turn, signal }, next) => {
       const decision = await next()
       if (signal.aborted || decision.kind !== 'enter' || !this.hasDelivery(agent, turn)) return decision
       await this.finalize(agent, turn)
       for (const message of decision.messages) {
-        if (message.source.kind !== 'runtime-context') agent.followup(message)
+        if (message.source.kind === 'user') agent.followup(message)
       }
       return { ...decision, messages: [] }
     }, { prepend: true })
