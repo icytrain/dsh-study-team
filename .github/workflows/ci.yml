@@ -73,6 +73,6 @@ jobs:
       # `npm test` runs the knowledge-base tests through uv.
       - uses: astral-sh/setup-uv@v5
 
-      - run: npm run lint
-
+      # The first step of `npm test` is `biome check .`, so lint is not run
+      # separately here.
       - run: npm test

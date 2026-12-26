@@ -69,7 +69,7 @@
 
 ## 5. CI
 
-- 日常 CI（`.github/workflows/ci.yml`）在 push 到 `main` 和开 PR 时运行：`biome check .`、`npm test`、本次 push 每个提交的格式校验。PR 额外校验标题是否符合 `type: subject`。环境是 `windows-latest` 加 Node 26。
+- 日常 CI（`.github/workflows/ci.yml`）在 push 到 `main` 和开 PR 时运行：`npm test`（含 Biome 检查）、本次 push 每个提交的格式校验。PR 额外校验标题是否符合 `type: subject`。环境是 `windows-latest` 加 Node 26。
 - 发布 CI（`.github/workflows/release.yml`）只在推送 `v*` tag 时运行，检查以下四项后打包并创建 Release：
   - tag 名等于 `package.json` 的版本号；
   - `CHANGELOG.md` 里有该版本的非空小节；
