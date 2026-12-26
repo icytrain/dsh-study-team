@@ -1,28 +1,30 @@
 /**
- * Install (or reinstall) this plugin into a DSH profile.
+ * Install (or reinstall) this plugin into a DSH profile and sync its
+ * course-knowledge-base skill into the personal DSH skills directory.
  *
  *   node scripts/install-profile.mjs [--profile <name>] [--tgz <file>]
  *   npm run install:profile -- --profile desktop
  *
  * DSH records a local plugin as `link:<absolute path>`, so the install breaks
- * whenever the repository moves. Run this again from the new location; it is
- * idempotent. Requires the `dsh` CLI on PATH (on Windows: `dsh.cmd`, added by
- * the DSH desktop app).
+ * whenever the repository or tarball moves. Run this again from the new
+ * location; it is idempotent. Requires the `dsh` CLI on PATH (on Windows:
+ * `dsh.cmd`, added by the DSH desktop app).
  *
  * @module
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'))
+const SKILL_NAME = 'course-knowledge-base'
+const packageRoot = resolveExisting(fileURLToPath(new URL('..', import.meta.url)), 'repository')
+const pkg = JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8'))
 const args = parseArgs(process.argv.slice(2))
 const profile = args.profile ?? 'desktop'
 
-const target = args.tgz
-  ? resolveExisting(path.resolve(args.tgz), 'tgz')
-  : resolveExisting(fileURLToPath(new URL('..', import.meta.url)), 'repository')
+const target = args.tgz ? resolveExisting(path.resolve(args.tgz), 'tgz') : packageRoot
 
 // On Windows `cmd.exe` itself always spawns, so a missing `dsh` shows up as a
 // non-zero exit from `add` instead of ENOENT. Probe PATH first for a clear error.
@@ -44,7 +46,28 @@ if (added.status !== 0) {
     `dsh plugin --profile ${profile} remove <old package name>`)
 }
 console.log(`installed ${pkg.name} into profile "${profile}" from ${target}`)
-if (profile === 'desktop') console.log('Restart DSH for the desktop profile to load the change.')
+
+const skillSource = path.join(packageRoot, 'skills', SKILL_NAME)
+if (!existsSync(skillSource)) fail(`bundled skill not found: ${skillSource}`)
+const skillDest = path.join(os.homedir(), '.dsh', 'skills', SKILL_NAME)
+if (existsSync(skillDest)) {
+  const backup = uniqueBackupPath(skillDest)
+  renameSync(skillDest, backup)
+  console.log(`backed up existing skill to ${backup}`)
+}
+mkdirSync(path.dirname(skillDest), { recursive: true })
+cpSync(skillSource, skillDest, { recursive: true })
+console.log(`installed skill ${SKILL_NAME} to ${skillDest}`)
+
+if (profile === 'desktop') console.log('Restart DSH for the desktop profile to load the changes.')
+
+function uniqueBackupPath(dest) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+  const base = `${dest}.bak-${stamp}`
+  let candidate = base
+  for (let i = 1; existsSync(candidate); i++) candidate = `${base}-${i}`
+  return candidate
+}
 
 function resolveExisting(value, label) {
   if (!existsSync(value)) fail(`${label} not found: ${value}`)

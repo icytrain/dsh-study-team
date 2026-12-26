@@ -19,40 +19,30 @@ Study Team 是 DeepSeek Harness（DSH）的课程学习插件，提供课程知�
 - 构建知识库或执行 Python 时需要 `uv`；依赖由脚本通过 `uv run` 和 PEP 723 管理，不需要手动 `pip install`。
 - 一个可用的模型提供商配置。
 
-## 安装插件
+## 安装插件与 skill
 
-从 [GitHub Releases](https://github.com/icytrain/dsh-study-team/releases) 下载对应版本的 `icytrain-dsh-study-team-<版本>.tgz`，放在一个不会再移动的位置，然后安装。
+从 [GitHub Releases](https://github.com/icytrain/dsh-study-team/releases) 下载对应版本的 `icytrain-dsh-study-team-<版本>.tgz`，放在一个不会再移动的位置。tgz 自带安装脚本，先解压再执行：
+
+```powershell
+tar -xzf <tgz的绝对路径>
+node package/scripts/install-profile.mjs --profile desktop --tgz <tgz的绝对路径>
+```
 
 DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入用户 PATH，之后重新打开终端；用 `dsh --version` 确认）。
 
-首次安装：
+脚本会先移除旧条目再安装插件，并把包内的 `skills/course-knowledge-base/` 同步到 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。如果个人 skill 目录中已有同名 skill，脚本会先把它改名为同目录下的 `course-knowledge-base.bak-<时间戳>` 备份，再写入新版本。命令可以重复执行；升级或更换 tgz 位置也使用同一条命令。
 
-```powershell
-dsh plugin --profile desktop add <tgz的绝对路径>
-```
-
-升级或更换 tgz 位置（会先移除旧条目再安装）：
-
-```powershell
-dsh plugin --profile desktop remove @icytrain/dsh-study-team
-dsh plugin --profile desktop add <tgz的绝对路径>
-```
-
-安装完成后重启 DSH，新建 Session，确认可以选择 **Study lead**。
+安装完成后重启 DSH，新建 Session，确认可以选择 **Study lead**，并能调用 `/course-knowledge-base`。
 
 注意：DSH 把本地插件记录为**绝对路径链接**。tgz 移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
 
 插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study lead**，其余四个用于内部协作和诊断。
 
-## 安装课程知识库 skill
+## 课程知识库 skill
 
-仓库内的 `skills/course-knowledge-base/` 是 skill 源码。**仅安装插件不等于已经在个人目录启用该 skill。**
+仓库内的 `skills/course-knowledge-base/` 是 skill 源码。安装脚本会把它同步到个人目录 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。**仅通过 DSH 界面添加插件不会启用该 skill**；如果跳过了安装脚本，需要重新执行一次上面的安装命令。
 
-1. 将 `skills/course-knowledge-base/` 复制为：
-   `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。
-2. 如果目标目录已经存在，先备份你的旧 skill，不要直接覆盖后继续。
-3. 重载 skill 或重启 DSH。
-4. 在新 Session 中确认可以调用 `/course-knowledge-base`。
+脚本会备份并替换个人目录中已有的同名 skill。完成后重载 skill 或重启 DSH，在新 Session 中确认可以调用 `/course-knowledge-base`。
 
 ## 快速开始
 
@@ -147,7 +137,7 @@ Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。
 
 ## 升级与卸载
 
-升级时分别更新插件 bundle 和个人 skill 目录，并按需要重启 DSH。先备份知识库。
+升级时重新下载对应版本的 tgz，按“安装插件与 skill”执行同一条安装脚本命令，插件 bundle 和个人 skill 会一并更新；完成后重启 DSH。先备份知识库。
 
 禁用或移除插件不会自动删除已经生成的知识库、memory、scratch、executor Session 或其他学习数据；需要删除时请自行确认目录后再操作。
 
@@ -164,6 +154,7 @@ Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。
 npm test                    # 离线：core 测试 + 知识库测试，不消耗模型额度
 npm run test:integration    # 真实模型：首轮、追问、冷恢复三轮，需要 DEEPSEEK_API_KEY
 npm run pack:release        # 发布打包：先自动跑 npm test，再在 dist/ 生成 tgz
+npm run install:profile -- --profile desktop   # 在仓库内安装插件并同步个人 skill
 ```
 
 改动了 `src/` 或 `cordis.patch.yml` 时才需要跑集成测试。首次运行前把 `.env.example` 复制为 `.env` 并填入模型 key（`.env` 已被 git 忽略）。模型路由不在仓库里写死：每一项先读 `.env`，再读同名环境变量，最后用 DeepSeek 官方 API 的默认值；换别的提供商时在 `.env` 里设置 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`DEEPSEEK_API`。发布前另按 [GUI 手测清单](docs/GUI_CHECKLIST.md) 人工确认桌面端行为。协作规则见 [AGENTS.md](AGENTS.md)。
