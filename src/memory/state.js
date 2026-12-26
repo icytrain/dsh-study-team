@@ -125,11 +125,25 @@ async function readState(file) {
   return validateState(parsed, file);
 }
 
+async function replaceFile(temp, target) {
+  // Windows can answer EPERM/EBUSY while another process (indexer, AV) holds the target open.
+  const retryable = new Set(['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY']);
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rename(temp, target);
+      return;
+    } catch (error) {
+      if (!retryable.has(error?.code) || attempt >= 20) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 10 * (attempt + 1)));
+    }
+  }
+}
+
 async function writeState(file, state) {
   const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-    await rename(temp, file);
+    await replaceFile(temp, file);
   } catch (error) {
     try {
       await unlink(temp);

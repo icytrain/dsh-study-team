@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
@@ -241,4 +242,29 @@ test('invalid arguments are rejected before any file is touched', async (t) => {
   await bad(state.settle({ leadSessionId: 'lead-1', workspace: ws, ids: 't1#m1' }));
   await bad(state.settle({ leadSessionId: 'lead-1', workspace: ws, ids: [''] }));
   assert.deepEqual(await readdir(ws), []);
+});
+
+// A child process holds the state file open for a moment, as an indexer or AV
+// scan does, so the rename that replaces it has to wait.
+test('replacing the state file waits for another process to release it', { skip: process.platform !== 'win32' }, async (t) => {
+  const ws = await workspace(t);
+  await abort(ws, 'lead-1', 'turn-1', '一');
+  const script = [
+    'const { open } = await import("node:fs/promises");',
+    'const handle = await open(process.argv[1], "r");',
+    'console.log("locked");',
+    'setTimeout(() => handle.close(), 150);',
+  ].join(' ');
+  const lock = spawn(process.execPath, ['--input-type=module', '-e', script, path.join(ws, FILE)]);
+  t.after(() => lock.kill());
+  await new Promise((resolve, reject) => {
+    lock.stdout.on('data', (chunk) => { if (String(chunk).includes('locked')) resolve(); });
+    lock.on('exit', (code) => reject(new Error(`lock process exited early with code ${code}`)));
+  });
+
+  const result = await abort(ws, 'lead-1', 'turn-2', '二');
+
+  assert.equal(result.added, true);
+  assert.deepEqual(await readdir(path.join(ws, '.study-team')), ['memory-state.json']);
+  assert.equal((await state.listPending({ leadSessionId: 'lead-1', workspace: ws })).length, 2);
 });
