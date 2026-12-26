@@ -14,10 +14,13 @@
  * variable of the same name, then from the default below (the documented
  * DeepSeek values). Only the key is required; see `.env.example`.
  *
+ * The isolated DSH_HOME is removed when every round passes and kept, with its
+ * logs, when one fails.
+ *
  * @module
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -216,10 +219,37 @@ for (const round of rounds) {
 }
 
 const failed = results.filter((result) => !result.ok)
-console.log(
-  `integration: ${results.length - failed.length}/${rounds.length} rounds passed; DSH_HOME kept at ${home}`,
-)
+if (failed.length === 0) {
+  removeHome()
+  console.log(
+    `integration: ${results.length}/${rounds.length} rounds passed; DSH_HOME ${home} removed`,
+  )
+} else {
+  // A failure needs its profile, logs and generated patches to be looked at.
+  console.log(
+    `integration: ${results.length - failed.length}/${rounds.length} rounds passed; DSH_HOME kept at ${home}`,
+  )
+}
 process.exit(failed.length ? 1 : 0)
+
+/** Delete the isolated DSH_HOME. It holds a pnpm store and a profile, which
+ * pile up in the temp directory run after run; on failure it is kept instead. */
+function removeHome() {
+  const ours =
+    path.dirname(home) === path.resolve(tmpdir()) &&
+    path.basename(home).startsWith('dsh-study-team-it-')
+  if (!ours) {
+    console.error(
+      `integration: not removing ${home}: it is not an isolated DSH_HOME of this script`,
+    )
+    return
+  }
+  try {
+    rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  } catch (error) {
+    console.error(`integration: could not remove ${home} (${error.message}); delete it yourself`)
+  }
+}
 
 function fail(message) {
   console.error(`integration: ${message}`)
