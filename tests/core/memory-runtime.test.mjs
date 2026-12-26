@@ -7,15 +7,7 @@ import { test } from 'node:test'
 import { resolveConfig } from '../../src/config.js'
 import { MemoryRuntime } from '../../src/memory/runtime.js'
 import { listPending } from '../../src/memory/state.js'
-
-function deferred() {
-  let resolve, reject
-  const promise = new Promise((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
+import { deferred } from './helpers/deferred.mjs'
 
 async function fixture(t, run) {
   const workspace = await mkdtemp(path.join(tmpdir(), 'study-memory-runtime-'))

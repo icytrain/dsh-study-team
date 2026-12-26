@@ -51,8 +51,8 @@ function fixture() {
 
 test('agent lifecycle listeners cross independent agent scopes', () => {
   const h = fixture()
-  const reconciler = new PermissionReconciler(h.ctx)
-  assert.ok(reconciler)
+  // Constructing it registers the listeners this test inspects.
+  new PermissionReconciler(h.ctx)
   assert.deepEqual(h.registrations.find((entry) => entry.event === 'agent/created')?.options, {
     prepend: true,
     global: true,

@@ -241,7 +241,7 @@ test('history reset cannot refill messages after delivery defers mixed notice an
   const h = fixture('final executor text')
   t.after(() => h.delivery.dispose())
   let historyListener
-  const history = new HistoryReset(
+  new HistoryReset(
     {
       on: (_event, listener) => {
         historyListener = listener
@@ -250,7 +250,6 @@ test('history reset cannot refill messages after delivery defers mixed notice an
     },
     { ownsChild: () => true },
   )
-  assert.ok(history)
   await h.delivery.schedule(h.exec, h.result)
   acceptTool(h)
   const notice = {

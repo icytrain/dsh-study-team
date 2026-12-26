@@ -3,7 +3,9 @@ import { test } from 'node:test'
 
 import { HistoryReset } from '../../src/context/history-reset.js'
 
-function fixture() {
+/** A lead session with one surfaced node of each kind, wired to a HistoryReset
+ * that owns children according to `ownsChild`. */
+function fixture(ownsChild = () => false) {
   let listener
   const ctx = {
     on: (event, callback, options) => {
@@ -31,8 +33,7 @@ function fixture() {
     },
   }
   const agent = { id: 'lead-1', session }
-  const reset = new HistoryReset(ctx)
-  assert.ok(reset)
+  new HistoryReset(ctx, { ownsChild })
   return { listener: (...args) => listener(...args), agent, appended }
 }
 
@@ -64,17 +65,7 @@ test('step one appends a replay-safe user replacement for all earlier non-head n
 })
 
 test('an owned settled notice alone completes quietly without waking the model or resetting history', async () => {
-  const h = fixture()
-  const reset = new HistoryReset(
-    {
-      on: (_event, callback) => {
-        h.listener = callback
-      },
-      get: (key) => (key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined),
-    },
-    { ownsChild: () => true },
-  )
-  assert.ok(reset)
+  const h = fixture(() => true)
   let called = false
   const decision = await h.listener(
     {
@@ -99,17 +90,7 @@ test('an owned settled notice alone completes quietly without waking the model o
 })
 
 test('a mixed batch keeps real learner messages and filters only owned notices', async () => {
-  const h = fixture()
-  const reset = new HistoryReset(
-    {
-      on: (_event, callback) => {
-        h.listener = callback
-      },
-      get: (key) => (key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined),
-    },
-    { ownsChild: (_lead, child) => child === 'child-1' },
-  )
-  assert.ok(reset)
+  const h = fixture((_lead, child) => child === 'child-1')
   const real = user('real question')
   const owned = user('owned notice', {
     kind: 'subagent-settled',
@@ -133,17 +114,7 @@ test('a mixed batch keeps real learner messages and filters only owned notices',
 })
 
 test('an owned notice during an active turn does not block the next model step', async () => {
-  const h = fixture()
-  const reset = new HistoryReset(
-    {
-      on: (_event, callback) => {
-        h.listener = callback
-      },
-      get: (key) => (key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined),
-    },
-    { ownsChild: () => true },
-  )
-  assert.ok(reset)
+  const h = fixture(() => true)
   const notice = user('settled', {
     kind: 'subagent-settled',
     senderSessionId: 'child-1',
@@ -162,17 +133,7 @@ test('an owned notice during an active turn does not block the next model step',
 })
 
 test('an owned memory agent message completes quietly without waking a learner turn', async () => {
-  const h = fixture()
-  const reset = new HistoryReset(
-    {
-      on: (_event, callback) => {
-        h.listener = callback
-      },
-      get: (key) => (key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined),
-    },
-    { ownsChild: () => true },
-  )
-  assert.ok(reset)
+  const h = fixture(() => true)
   const notice = user('memory updated', {
     kind: 'agent-message',
     senderSessionId: 'memory-child',
