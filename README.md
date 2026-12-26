@@ -30,7 +30,7 @@ node package/scripts/install-profile.mjs --profile desktop --tgz <tgz的绝对�
 
 DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入用户 PATH，之后重新打开终端；用 `dsh --version` 确认）。
 
-脚本会先移除旧条目再安装插件，并把包内的 `skills/course-knowledge-base/` 同步到 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。如果个人 skill 目录中已有同名 skill，脚本会先把它改名为同目录下的 `course-knowledge-base.bak-<时间戳>` 备份，再写入新版本。命令可以重复执行；升级或更换 tgz 位置也使用同一条命令。
+脚本会先移除旧条目再安装插件，并把包内的 `skills/course-knowledge-base/` 同步到 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。如果个人 skill 目录中已有同名 skill：内容与包内一致时不做改动；不一致时先把它移到 `%USERPROFILE%\.dsh\skill-backups\course-knowledge-base-<时间戳>`，再写入新版本（备份放在 skills 目录之外，不会被 DSH 当成 skill 加载）。命令可以重复执行；升级或更换 tgz 位置也使用同一条命令。脚本固定写入 `%USERPROFILE%\.dsh`，不读取 `DSH_HOME`。
 
 安装完成后重启 DSH，新建 Session，确认可以选择 **Study lead**，并能调用 `/course-knowledge-base`。
 
@@ -42,7 +42,7 @@ DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入
 
 仓库内的 `skills/course-knowledge-base/` 是 skill 源码。安装脚本会把它同步到个人目录 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。**仅通过 DSH 界面添加插件不会启用该 skill**；如果跳过了安装脚本，需要重新执行一次上面的安装命令。
 
-脚本会备份并替换个人目录中已有的同名 skill。完成后重载 skill 或重启 DSH，在新 Session 中确认可以调用 `/course-knowledge-base`。
+脚本只在个人目录中已有的同名 skill 与包内版本不同时才备份并替换。完成后重载 skill 或重启 DSH，在新 Session 中确认可以调用 `/course-knowledge-base`。
 
 ## 快速开始
 

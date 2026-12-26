@@ -10,10 +10,14 @@
  * location; it is idempotent. Requires the `dsh` CLI on PATH (on Windows:
  * `dsh.cmd`, added by the DSH desktop app).
  *
+ * The skill always goes to `~/.dsh/skills`; `$DSH_HOME` is not read. DSH
+ * scans that directory one level deep for `<name>/SKILL.md`, so an existing
+ * copy is backed up outside it, and only when its content differs.
+ *
  * @module
  */
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +28,11 @@ const pkg = JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf
 const args = parseArgs(process.argv.slice(2))
 const profile = args.profile ?? 'desktop'
 
+// Every check runs before the profile is touched, so a failure leaves it as it was.
 const target = args.tgz ? resolveExisting(path.resolve(args.tgz), 'tgz') : packageRoot
+const skillSource = resolveExisting(path.join(packageRoot, 'skills', SKILL_NAME), 'bundled skill')
+const dshHome = path.join(os.homedir(), '.dsh')
+const skillDest = path.join(dshHome, 'skills', SKILL_NAME)
 
 // On Windows `cmd.exe` itself always spawns, so a missing `dsh` shows up as a
 // non-zero exit from `add` instead of ENOENT. Probe PATH first for a clear error.
@@ -47,23 +55,55 @@ if (added.status !== 0) {
 }
 console.log(`installed ${pkg.name} into profile "${profile}" from ${target}`)
 
-const skillSource = path.join(packageRoot, 'skills', SKILL_NAME)
-if (!existsSync(skillSource)) fail(`bundled skill not found: ${skillSource}`)
-const skillDest = path.join(os.homedir(), '.dsh', 'skills', SKILL_NAME)
-if (existsSync(skillDest)) {
-  const backup = uniqueBackupPath(skillDest)
-  renameSync(skillDest, backup)
-  console.log(`backed up existing skill to ${backup}`)
-}
-mkdirSync(path.dirname(skillDest), { recursive: true })
-cpSync(skillSource, skillDest, { recursive: true })
-console.log(`installed skill ${SKILL_NAME} to ${skillDest}`)
+syncSkill()
 
 if (profile === 'desktop') console.log('Restart DSH for the desktop profile to load the changes.')
 
-function uniqueBackupPath(dest) {
+/** Replace the personal copy of the skill with the bundled one. */
+function syncSkill() {
+  if (sameTree(skillSource, skillDest)) {
+    console.log(`skill ${SKILL_NAME} at ${skillDest} is already up to date`)
+    return
+  }
+  const backup = existsSync(skillDest) ? uniqueBackupPath() : undefined
+  if (backup) {
+    mkdirSync(path.dirname(backup), { recursive: true })
+    renameSync(skillDest, backup)
+  }
+  try {
+    mkdirSync(path.dirname(skillDest), { recursive: true })
+    cpSync(skillSource, skillDest, { recursive: true })
+  } catch (error) {
+    rmSync(skillDest, { recursive: true, force: true })
+    if (backup) renameSync(backup, skillDest)
+    fail(`could not copy the skill to ${skillDest}: ${error.message}` +
+      (backup ? ' The previous copy was put back.' : ''))
+  }
+  if (backup) console.log(`backed up the previous skill to ${backup}`)
+  console.log(`installed skill ${SKILL_NAME} to ${skillDest}`)
+}
+
+/** Whether two directories hold the same relative file paths and bytes, so
+ * both edits and files left by an older version count as different. */
+function sameTree(a, b) {
+  if (!existsSync(b) || !statSync(b).isDirectory()) return false
+  const mine = listFiles(a).sort()
+  if (mine.join('\n') !== listFiles(b).sort().join('\n')) return false
+  return mine.every(file => readFileSync(path.join(a, file)).equals(readFileSync(path.join(b, file))))
+}
+
+/** Every file below a directory, as paths relative to it. */
+function listFiles(dir, prefix = '') {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name
+    return entry.isDirectory() ? listFiles(path.join(dir, entry.name), relative) : [relative]
+  })
+}
+
+/** A fresh backup path under `~/.dsh/skill-backups`, outside the scanned skills root. */
+function uniqueBackupPath() {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
-  const base = `${dest}.bak-${stamp}`
+  const base = path.join(dshHome, 'skill-backups', `${SKILL_NAME}-${stamp}`)
   let candidate = base
   for (let i = 1; existsSync(candidate); i++) candidate = `${base}-${i}`
   return candidate
