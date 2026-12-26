@@ -32,7 +32,7 @@
 
 ### 1.5 安装
 
-安装、升级插件或移动仓库位置后，运行 `npm run install:profile -- --profile <name>`。不要手改 profile 的 `package.json`：DSH 把本地插件记成绝对路径，仓库换位置后必须重跑这个命令。
+安装、升级插件或移动仓库位置后，运行 `node scripts/install-profile.mjs --profile <name>`。不要手改 profile 的 `package.json`：DSH 把本地插件记成绝对路径，仓库换位置后必须重跑这个命令。
 
 ### 1.6 验证记录
 

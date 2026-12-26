@@ -101,22 +101,22 @@ test('local secret files cannot be committed', () => {
   )
 })
 
-/** Scripts for developing the plugin. They never run from an installed
- * profile, so their files stay out of the tarball. */
-const DEVELOPER_ONLY = (name) => name.startsWith('test') || name === 'release'
-
-test('npm scripts only reference local files that ship in the package', () => {
+test('npm scripts only reference local files that exist', () => {
   for (const [name, command] of Object.entries(pkg.scripts)) {
     for (const match of command.matchAll(/(?:^|\s)(scripts\/[A-Za-z0-9._/-]+)/g)) {
       const file = match[1]
       assert.ok(existsSync(path.join(root, file)), `script "${name}" references missing ${file}`)
-      if (DEVELOPER_ONLY(name)) continue
-      assert.ok(
-        pkg.files.includes(file),
-        `script "${name}" references ${file}, which is not listed in package.json "files"`,
-      )
     }
   }
+})
+
+test('the installer ships in the package', () => {
+  // Learners run it from the extracted tarball, so the package cannot rely on
+  // an npm script to bring it along.
+  assert.ok(
+    pkg.files.includes('scripts/install-profile.mjs'),
+    'scripts/install-profile.mjs is not listed in package.json "files", so the tarball would have no installer',
+  )
 })
 
 test('package name and integration overlays agree', () => {
