@@ -8,7 +8,7 @@
 >
 > 实施原则：保持代码简单；善意输入；能用 system prompt 清楚约束的行为，不额外开发安全隔离设施。
 >
-> 当前实施证据与未验收项见第 19 节。
+> 测试是否通过以 `npm test` 的退出码为准；需要人工确认的桌面端行为见 [GUI_CHECKLIST.md](GUI_CHECKLIST.md)。
 
 ## 1. 重写范围与基线
 
@@ -17,11 +17,11 @@
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
 - v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
 - v1 由 `v1` 分支和 `v1.0.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
-- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前修复版本为 `v2.1.4`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
+- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前版本为 `v2.2.0`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
 - 不迁移或恢复 v1 executor Session，不兼容 v1 executor 标签或 pool。
 - 旧 `memory/` 不由插件迁移或清理，v2 不兼容旧 memory 文件结构。
 - 旧 `knowledge_base/` 由学习者备份后重新建立，v2 不兼容旧知识库格式。
-- 包名继续使用 `@local/dsh-study-team`。
+- 包名继续使用 `@icytrain/dsh-study-team`。
 - 继续提供五个 preset id：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。
 
 ### 1.2 本次交付范围
@@ -48,17 +48,14 @@
 - 学科回合的 executor 回答由插件直出为 lead 回复（第 5.4 节），lead 不做二次推理。
 - 插件不提供物理删除 executor Session 的能力。
 
-### 1.4 实施前技术闸门
+### 1.4 对 DSH 内部行为的依赖
 
-以下机制先分别做最小只读/临时工作区 spike，通过后再写完整实现；不得以“文档已经确定”为理由跳过验证：
+第 3.2、9、10 节的实现依赖 DSH `0.3.0-rc.5` 的内部行为（事件时序、持久日志校验、subagent 与权限服务的接口）。这些依赖在目标版本上的实际行为已在实现前用一次性 spike 确认，对应约束写入上述各节；spike 代码与报告不随仓库保存。
 
-1. 插件能否在 lead 新 turn 首个模型请求前追加合法 surface replacement，并在 cold replay 后得到相同视图。
-2. 插件能否对真实 delegated child 在线更新 sandbox，并在 cold resume 后、发送新 turn 输入前完成对账。
-3. `exec.signal`、activation dispose 和 continuation abort 能否覆盖学习者停止与插件卸载。
+修改这些部分或升级 DSH 版本时：
 
-Surface 优先使用 Session 支持的 append-only 替换能力；若公开插件路径不允许插件拥有该替换，再评估 DSH compaction 服务公开的 region 替换能力。两者都不可行时，必须报告此版本上的阻断并回到设计讨论，**不得静默改回连续历史，也不得绕过冻结请求自行调用模型**。
-
-权限 spike 同时确认 sandbox 模式、额外可写范围与 approval 的实际接口。不能把包内存在的函数名直接当作插件可用性的证明。
+1. 不得以“文档已经确定”或“包内存在同名函数”为由认为行为不变，先在临时工作区用最小 spike 或 `npm run test:integration` 重新确认。
+2. Surface 替换若在目标版本不可用，必须报告阻断并回到设计讨论，**不得静默改回连续历史，也不得绕过冻结请求自行调用模型**。
 
 ## 2. 角色与总体数据流
 
@@ -107,14 +104,16 @@ DSH `0.3.0-rc.5` 没有受支持的“只读过滤完整请求历史”的钩子
 因此 v2 使用 **append-only surface replacement**：
 
 - 在新 turn 开始时追加内部替换/隐藏事件，使以前轮次不再属于 lead 的模型可见 surface。
-- 具体触发点为 `agent/pre-step` 的 `step === 1`、历史派生之前；替换范围只覆盖以前 turn，不排除本 turn 刚准入的真实用户消息。该顺序必须由技术 spike 和集成测试证实。
+- 具体触发点为 `agent/pre-step` 的 `step === 1`、历史派生之前；替换范围只覆盖以前 turn，不排除本 turn 刚准入的真实用户消息。
 - 替换事件使用带固定说明的 `user/message`，来源为 `study-team-history-reset`。此时 `step/start` 尚未写入，使用 `system/message` 会在 cold open 时违反持久格式校验；固定说明会出现在模型输入中，但不属于真实学习者历史。
 - 原始事件不修改、不删除；Session 日志仍是 append-only。
 - 隐藏标记属于内部事件，不作为真实学习者消息或最终回复进入 summarizer/memory。
 - 界面不删除原始聊天记录。
 - 冷恢复通过重放日志恢复相同的模型可见 surface。
 - 替换区间必须保持 tool-call/tool-result 配对完整，并保护初始 system 节点。
-- 历史隐藏必须在 lead compaction 计价之前完成，避免先对即将隐藏的历史做无效压缩。
+- 历史隐藏必须在 lead compaction 计价之前完成，避免先对即将隐藏的历史做无效压缩。compaction 插件在加载时就注册了 `agent/pre-step` 监听，因此本插件的监听必须以 `prepend` 注册。
+- 替换事件的 `source.kind` 不得为 `plugin` 或 `compact-checkpoint`：这两种来源在追加时被接受，却会在冷打开日志时校验失败。
+- 隐藏标记以 `user/message` 落盘，属于内部事件。summarizer 与 memory 取学习者消息时，必须同时要求该事件是 surface 追加（非替换）且 `source.kind === 'user'`。
 
 ### 3.3 Lead compaction
 
@@ -363,7 +362,10 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 
 - Lead 升权或降权时，所有在线 helper 的有效 sandbox 权限尽快同步。
 - 同步覆盖 lead 当前有效 sandbox 模式及运行时可写范围等受支持权限维度。
-- 不使用会把 child approval 改回 `ask` 的 preset 设置接口。
+- 不使用会把 child approval 改回 `ask` 的 preset 设置接口（`permissionPresets.set`/`setPreset`/`apply`）。
+- 写入 child 权限只使用只追加日志事件的接口：`sandboxPolicy.setSandboxMode`、`approval.setApprovalPolicy`、`sandboxPolicy.registerWritableRoot`。不使用 `approval.setPolicy`，它会向 child 注入一条模型可见的通知。
+- 判断 child 的有效权限读 `resolve` 与 `overrideOf`，不读 preset 名；preset 名只是按 knob 匹配出的标签。
+- 运行时注册的可写根不持久化，也不随 resume 或 fork 继承；每次对账都重新注册，并释放上一次的 disposer。
 - Sandbox 与 approval 是两个维度：lead 的 `ask` 不转换成 child 的 `ask`；child 使用对应 sandbox 范围，但 approval 永远 `never`，需要审批的调用因此会失败而不是向学习者弹审批。
 - 若 lead 当前权限为只读，memory 写入和 executor 脚本/文件写入可能被拒绝。不得为完成学习任务偷偷提权；memory 按失败规则保留当前磁盘状态，executor 收到工具错误后有限作答或说明无法执行。
 - 权限变化不等于按“停止生成”。
@@ -383,8 +385,11 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 - 离线 executor cold resume 后、发送新 brief 前，先与 lead 当前权限对账。
 - 对账必须发生在该次新 turn 的模型或工具执行之前。
 - 实现顺序为“恢复 child agent → 写入/核对 sandbox 与 approval → sendMessage 启动新 turn”；不得先 sendMessage 再补权限。
-- 不得只遍历在线 agent，否则离线 executor 会带旧权限复活。
+- 不得只遍历在线 agent，否则离线 executor 会带旧权限复活。对账挂在 `agent/created`（以 `prepend` 注册）上：`agents.create()` 会等待该事件结束，早于 inbox 提交和 turn 开始，因此在线创建与冷恢复共用同一条路径。
+- 对账幂等，值未变化时不追加事件。
 - 所有 delegated child 始终核对 approval 为 `never`。
+- child 的 workspace root 是它自己的 session cwd，lead 之后切换目录不会带动已存在的 child。
+- Windows 上额外可写根只对文件工具生效，沙箱化的 `pwsh` 进程不继承。
 
 ## 10. 停止、取消与卸载
 
@@ -393,7 +398,8 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 点击“停止生成”时：
 
 - 取消 lead 当前等待的 summarizer/explorer/executor 调用链。
-- 对已启动 activation 主动 dispose/abort；continuation waiter 以 abort 结束。
+- 对已启动 activation 主动 dispose/abort；continuation waiter 以 abort 结束。取消必须由插件主动执行：`exec.signal` 与 `startActivation` 的 signal 只覆盖启动阶段，child 创建后不再随之取消。初次调用 dispose activation，continuation 调用 `subagents.interrupt`；只中止 waiter 会让 lead 的工具调用一直挂起。
+- 初次调用使用 `delivery: 'caller'`，结果只经 activation 返回，不向 lead 注入通知。
 - 不自动重试，不自动换成新 executor，不因取消删除持久线程。
 - Executor 线程保留，之后可显式继续。
 - 取消、空输出或非 completed 时不直出 executor 文本，部分输出也不进入 memory；若 lead 随后形成完整的错误说明，则该管理回复仍按普通 completed turn 处理。
@@ -718,7 +724,7 @@ docs/
 
 ### 16.2 真实模型验证
 
-使用真实 GLM 模型验证：
+使用真实模型验证（路由由 `scripts/integration.mjs` 从 `.env` 读取，默认 DeepSeek 官方 API）：
 
 1. 学科回合中 lead 先调用记忆与历史检索工具，再调用一次 executor，没有过场话。
 2. Executor 直接输出 Markdown 回答，不使用 JSON envelope，也不请求上下文；自然 JSON 示例和代码块可以保留，brief 带检索缺口时说明假设和限制并作答。
@@ -732,7 +738,7 @@ docs/
 2. 学习者点击“停止生成”能取消链路，被取消的回合不出现 executor 回复。
 3. Cold replay：重新打开 Session 后，追加的正式回复与每轮隔离视图保持一致。
 
-当前状态：第 16.1 节离线回归及第 16.2 节真实 GLM 初始、continuation 与 cold-resume 检查已通过；第 16.3 节由学习者手动操作，尚未记录通过结果。实际证据见 `docs/VERIFICATION.md`。
+16.1 由 `npm test` 覆盖，16.2 由 `npm run test:integration` 覆盖，通过与否以退出码为准；16.3 的逐项清单见 [GUI_CHECKLIST.md](GUI_CHECKLIST.md)。
 
 ## 17. 安装、重启与发布顺序
 
@@ -766,7 +772,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 知识库新格式与增量更新测试通过。
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
-- `main` 指向 v2.1.4；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
+- `main` 指向 v2.2.0；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
@@ -783,16 +789,14 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - Executor 成功结果由插件逐字追加为 lead 的正式回复，lead 不再进行第二次推理（第 5.4 节）。
 - Executor 长线程、注册表、LRU、cold resume、scratch、权限传播和取消保持原有设计，见第 7 至第 12 节。
 
-### 19.2 验证状态
+### 19.2 验证方式
 
-- 离线回归为 **107/107 core tests**、**24/24 knowledge-base tests**；真实 GLM 初始、continuation 和 cold-resume 检查已通过，最终回复为 executor 的 `stream: []` 事件，最近回合以 `completed` 结束。
-- 学习者已报告 GUI happy path 可用；停止生成、旧回合与内部空回合显示等完整 GUI 检查仍未全部记录，未使用 CUA。
-- 此前留下的测试记录和会话证据针对的是改动前的协议链路，不能作为本节变更已通过的证据。
-- 实际验证结果由 `docs/VERIFICATION.md` 统一记录。
+- 仓库不保存手写的验证记录。离线测试通过与否以 `npm test` 的退出码为准，真实模型链路以 `npm run test:integration` 的退出码为准。
+- GUI 检查只能人工确认，清单见 [GUI_CHECKLIST.md](GUI_CHECKLIST.md)；清单中未勾选的项目视为未确认。
 
 ### 19.3 本轮范围之外
 
-第 16 节未列出的独立验收项（例如运行中 child 的在线权限热传播、memory 120 秒超时与跨 lead 共享队列的真实验证、DSH 重启后的完整验收）不纳入本轮，状态以 `docs/VERIFICATION.md` 为准。
+第 16 节未列出的独立验收项（例如运行中 child 的在线权限热传播、memory 120 秒超时与跨 lead 共享队列的真实验证、DSH 重启后的完整验收）不纳入本轮；其中属于 GUI 的项目列在 `GUI_CHECKLIST.md`。
 
 `.tmp/`、Session、uv cache、scratch 和其他运行时产物不属于提交内容。
 
@@ -800,7 +804,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 
 - 续写现在识别在线或持久日志中的未结束 turn，避免把 steer 错配到下一 turn 后永久等待；准入竞争下也接受更新的 turn。
 - Delivery 只重新排队真实学习者输入，不再把内部 settlement 通知反馈给 lead，避免额外空 completed turn。
-- 本轮新增对应可控异步回归；真实 GLM 与 GUI 验证记录不因本轮代码变化而自动扩大。
+- 本轮新增对应可控异步回归。
 
 ### 19.5 v2.1.2 并行检索行为更新
 
@@ -810,10 +814,21 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 
 ### 19.6 v2.1.3 交付监听器顺序修复
 
-- 实机会话证实：time-context 可在 Delivery 返回空 closing decision 后再次追加消息，使 lead 在同一学习者 turn 中再次检索并调用第二次 executor，第二份答案随后被单回合交付限制拒绝。
+- time-context 可在 Delivery 返回空 closing decision 后再次追加消息，使 lead 在同一学习者 turn 中再次检索并调用第二次 executor，第二份答案随后被单回合交付限制拒绝。
 - Delivery 的 pre-step 改为等待 loader 完成后注册，确保 closing decision 在最外层仍为空；新增 loader 顺序与内层 time-context 追加消息的回归覆盖。
 
 ### 19.7 v2.1.4 公开发布许可证
 
 - 采用 MIT + NO CLAUDE License（MITNC-1.0），版权人为 raincity；该许可证属于 source-available，不是 OSI 定义的开源许可证。
 - `package.json` 使用 `LicenseRef-MITNC-1.0`，并将 `LICENSE` 纳入发布文件。
+
+### 19.8 v2.2.0 仓库整理
+
+插件对学习者的行为没有变化，本轮只调整仓库结构和开发流程：
+
+- 一次性 spike 的代码与报告移出仓库；其中实现所依赖的 DSH 行为写入第 1.4、3.2、9、10 节。
+- 文档只保留行为契约、插件简介和 GUI 手测清单，不再保存手写的验证记录（第 19.2 节）。
+- 新增 `AGENTS.md`，规定验证、安装、发布各自的唯一入口。
+- 集成测试的模型路由不再写死：从 `.env` 读取，回落到同名环境变量，默认 DeepSeek 官方 API（第 16.2 节）。
+- 新增 `npm run install:profile` 与 manifest 测试；`cordis.patch.yml` 的入口名随包名改为 `@icytrain/dsh-study-team`。
+- `npm run pack:release` 会先创建 `dist/`，全新克隆的仓库可以直接打包。

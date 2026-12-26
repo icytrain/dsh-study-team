@@ -2,7 +2,7 @@
 
 Study Team 是 DeepSeek Harness（DSH）的课程学习插件，提供课程知识库、学习记忆和助教团队。它把课件整理为可检索、可按页码回查的 Markdown 知识库，并在学习问答中结合记忆与历史，由 executor 直接给出最终回答。
 
-包名：`@local/dsh-study-team`。
+包名：`@icytrain/dsh-study-team`。
 
 ## 功能
 
@@ -21,10 +21,17 @@ Study Team 是 DeepSeek Harness（DSH）的课程学习插件，提供课程知�
 
 ## 安装插件
 
-1. 在 DSH 中打开 **Plugins → Add plugin**。
-2. 选择本仓库根目录，即包含 `package.json` 和 `cordis.patch.yml` 的目录。
-3. 按安装结果决定是否重启 DSH；如果不确定，重启一次最稳妥。
-4. 新建 Session，确认可以选择 **Study lead**。
+DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入用户 PATH，之后重新打开终端；用 `dsh --version` 确认）。在仓库根目录执行：
+
+```powershell
+npm run install:profile -- --profile desktop
+```
+
+它调用 `dsh plugin --profile desktop add <仓库绝对路径>`，可以重复执行。然后重启 DSH，新建 Session，确认可以选择 **Study lead**。
+
+也可以在 DSH 界面中打开 **Plugins → Add plugin**，选择仓库根目录（即包含 `package.json` 和 `cordis.patch.yml` 的目录）。
+
+注意：DSH 把本地插件记录为**绝对路径链接**。仓库移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
 
 插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study lead**，其余四个用于内部协作和诊断。
 
@@ -133,13 +140,16 @@ Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。
 ## 开发与验证
 
 ```powershell
-node --test "tests/core/*.test.mjs"
-uv run --no-project tests/knowledge-base/run_tests.py
+npm test                    # 离线：core 测试 + 知识库测试，不消耗模型额度
+npm run test:integration    # 真实模型：首轮、追问、冷恢复三轮，需要 DEEPSEEK_API_KEY
+npm run pack:release        # 发布打包：先自动跑 npm test，再在 dist/ 生成 tgz
 ```
 
+改动了 `src/` 或 `cordis.patch.yml` 时才需要跑集成测试。首次运行前把 `.env.example` 复制为 `.env` 并填入模型 key（`.env` 已被 git 忽略）。模型路由不在仓库里写死：每一项先读 `.env`，再读同名环境变量，最后用 DeepSeek 官方 API 的默认值；换别的提供商时在 `.env` 里设置 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`DEEPSEEK_API`。发布前另按 [GUI 手测清单](docs/GUI_CHECKLIST.md) 人工确认桌面端行为。协作规则见 [AGENTS.md](AGENTS.md)。
+
 - [设计与行为契约](docs/V2_DESIGN.md)
-- [验证记录](docs/VERIFICATION.md)
 - [插件展示简介](docs/DETAIL.md)
+- [GUI 手测清单](docs/GUI_CHECKLIST.md)
 
 ## 许可证
 

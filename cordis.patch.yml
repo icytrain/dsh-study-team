@@ -57,7 +57,7 @@
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
           - id: study-team
-            name: '@local/dsh-study-team/lead'
+            name: '@icytrain/dsh-study-team/lead'
           - id: compaction
             name: cordis:group
             group: true

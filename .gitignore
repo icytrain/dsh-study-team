@@ -1,5 +1,6 @@
 node_modules/
 .tmp/
+dist/
 /.study-scratch/
 /.study-team/
 /knowledge_base/
@@ -7,6 +8,8 @@ node_modules/
 *.log
 __pycache__/
 *.pyc
-.spikes/**/tmp*/
-.spikes/**/out/
-.spikes/cancellation/vendor/
+
+# Local secrets (model key for npm run test:integration). Copy .env.example.
+.env
+.env.*
+!.env.example

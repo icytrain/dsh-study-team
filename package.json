@@ -1,13 +1,17 @@
 {
-  "name": "@local/dsh-study-team",
-  "version": "2.1.4",
+  "name": "@icytrain/dsh-study-team",
+  "version": "2.2.0",
   "private": true,
   "description": "A study-assistant team with isolated lead turns, brokered context, persistent executors, and shared learning memory.",
   "type": "module",
   "scripts": {
-    "test": "node --test \"tests/core/*.test.mjs\" && uv run --no-project tests/knowledge-base/run_tests.py",
+    "test": "npm run test:core && npm run test:kb",
     "test:core": "node --test \"tests/core/*.test.mjs\"",
-    "test:kb": "uv run --no-project tests/knowledge-base/run_tests.py"
+    "test:kb": "uv run --no-project tests/knowledge-base/run_tests.py",
+    "test:integration": "node scripts/integration.mjs",
+    "prepack": "npm test",
+    "pack:release": "node -e \"require('node:fs').mkdirSync('dist', { recursive: true })\" && npm pack --pack-destination dist",
+    "install:profile": "node scripts/install-profile.mjs --profile desktop"
   },
   "exports": {
     ".": "./index.js",
@@ -24,7 +28,6 @@
     "locale/*.json",
     "docs",
     "skills",
-    "tests",
     "icon.svg",
     "LICENSE"
   ],

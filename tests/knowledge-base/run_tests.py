@@ -28,6 +28,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent.parent / "skills" / "course-knowledge-base"
 sys.path.insert(0, str(SKILL / "scripts"))
+sys.dont_write_bytecode = True  # keep __pycache__ out of the packaged skill directory
 
 import extract  # noqa: E402
 import kb  # noqa: E402

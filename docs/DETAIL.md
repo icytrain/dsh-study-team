@@ -38,4 +38,4 @@ Study Team 是 DeepSeek Harness 的课程学习插件，提供课程知识库、
 - 不迁移旧对话、memory、scratch、知识库或插件配置；旧知识库需要备份后重建。
 - 基线环境为 DSH `0.3.0-rc.5` / Windows，知识库与 Python 操作需要 `uv`。
 
-离线测试和真实 GLM 的初始、continuation、cold-resume 链路均已通过；学习者报告 GUI happy path 可用。详细证据与剩余检查见 [VERIFICATION.md](VERIFICATION.md)。
+桌面端界面行为需要人工确认，清单见 [GUI_CHECKLIST.md](GUI_CHECKLIST.md)。

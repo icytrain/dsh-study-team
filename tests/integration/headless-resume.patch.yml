@@ -3,7 +3,7 @@
 
 - insert:
     - id: study-headless-resume-runner
-      name: '@local/dsh-study-team/tests/integration/resume-runner.js'
+      name: '@icytrain/dsh-study-team/tests/integration/resume-runner.js'
       inject: [headlessStartup]
       config:
         task: !!js ctx.headlessStartup.task
