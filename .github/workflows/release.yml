@@ -43,10 +43,14 @@ jobs:
             exit 1
           fi
 
+      # actions/checkout fetches the pushed commit straight into the tag ref, so
+      # every tag looks lightweight in this clone. Ask origin instead: only an
+      # annotated tag has a peeled `^{}` entry there.
       - name: Check tag is annotated
         shell: bash
         run: |
-          if [ "$(git cat-file -t "${GITHUB_REF_NAME}")" != "tag" ]; then
+          peeled=$(git ls-remote --tags origin "refs/tags/${GITHUB_REF_NAME}^{}")
+          if [ -z "$peeled" ]; then
             echo "tag ${GITHUB_REF_NAME} is lightweight; create it with npm run release"
             exit 1
           fi
