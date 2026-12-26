@@ -3,6 +3,13 @@
   config:
     default: study-lead
 
+# Exercises the user-facing persona override: the bundle's settings entry must be
+# addressable by id from a profile patch, or DSH warns and ignores it.
+- id: study-team-settings
+  config:
+    leadPersona: |
+      你是简洁的助教，回答直接切入要点，不写开场白。
+
 # The model route (provider, key, endpoint, model) is not in this file: it
 # comes from `.env` and is generated per run by scripts/integration.mjs.
 

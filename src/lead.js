@@ -6,9 +6,10 @@ import { ExecutorRuntime } from './executors/runtime.js'
 import { MemoryRuntime } from './memory/runtime.js'
 import { ChildRuntime } from './runtime/children.js'
 import { PermissionReconciler } from './runtime/permissions.js'
+import { settings } from './settings.js'
 
 export const name = 'study-team-lead-v2'
-export const inject = ['tools', 'subagents', 'agents', 'fs', 'sandboxPolicy', 'approval', 'sessionQuery']
+export const inject = ['tools', 'subagents', 'agents', 'fs', 'sandboxPolicy', 'approval', 'sessionQuery', 'systemPrompt']
 
 function textTool(definition) {
   return {
@@ -41,6 +42,15 @@ export function apply(ctx, rawConfig = {}) {
   const memory = new MemoryRuntime({ ctx, children, config })
   const broker = new ContextBroker({ ctx, children, config, memoryRuntime: memory })
   const executors = new ExecutorRuntime({ ctx, children, config })
+
+  // The learner-authored persona sits just before the preset's persona prefix.
+  // It is literal text, and an empty persona renders no section at all.
+  ctx.systemPrompt.section({
+    name: 'study-team:lead-persona',
+    order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX') - 1,
+    text: () => settings.leadPersona,
+    interpolate: false,
+  })
 
   // A prepended context listener can otherwise append time/system context after
   // delivery returns an empty closing decision, waking the model again. Register

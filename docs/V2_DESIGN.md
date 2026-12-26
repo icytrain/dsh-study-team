@@ -701,6 +701,7 @@ docs/
 
 | 配置 | 默认值 |
 |---|---:|
+| `study-team-settings.leadPersona`（学习者撰写的助教人设，原样插在 lead 人设最前面，按字面处理不做变量替换） | 空 |
 | executor 活跃线程上限 | 8 / lead Session + 工作区 |
 | summarizer/explorer 超时 | 300,000 ms |
 | memory 更新超时 | 120,000 ms |

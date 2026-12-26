@@ -6,12 +6,20 @@ import { test } from 'node:test'
 
 import { apply, inject, name } from '../../src/lead.js'
 
+// The order DSH assigns to its own 'deployment:persona-prefix' section.
+const PERSONA_PREFIX_ORDER = 0
+
 function fakeContext(workspace) {
   const tools = new Map()
   const events = []
   const effects = []
+  const sections = []
   const ctx = {
     tools: { register: definition => tools.set(definition.name, definition) },
+    systemPrompt: {
+      getSectionOrder: () => PERSONA_PREFIX_ORDER,
+      section: section => sections.push(section),
+    },
     agents: {
       get: () => undefined,
       resume: async () => { throw new Error('not needed') },
@@ -30,17 +38,25 @@ function fakeContext(workspace) {
       return undefined
     },
   }
-  return { ctx, tools, events, effects }
+  return { ctx, tools, events, effects, sections }
 }
 
 test('lead registers five tools, delivery/history-reset prepend pre-steps, and closing listeners', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'study-lead-registration-'))
   try {
-    const { ctx, tools, events, effects } = fakeContext(workspace)
+    const { ctx, tools, events, effects, sections } = fakeContext(workspace)
     const runtime = apply(ctx)
     assert.equal(name, 'study-team-lead-v2')
     assert.ok(inject.includes('subagents'))
     assert.ok(inject.includes('sessionQuery'))
+    assert.ok(inject.includes('systemPrompt'))
+    // The learner persona is one literal section ordered just before the preset's persona prefix.
+    assert.equal(sections.length, 1)
+    assert.equal(sections[0].name, 'study-team:lead-persona')
+    assert.ok(sections[0].order < PERSONA_PREFIX_ORDER)
+    assert.equal(sections[0].interpolate, false)
+    assert.equal(typeof sections[0].text, 'function')
+    assert.equal(sections[0].text(), '')
     assert.deepEqual([...tools.keys()], [
       'ask_summarizer', 'ask_explorer', 'ask_executor', 'list_executors', 'close_executor',
     ])

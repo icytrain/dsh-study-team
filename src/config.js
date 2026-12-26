@@ -36,6 +36,28 @@ export function resolveConfig(config = {}) {
   return Object.freeze(resolved)
 }
 
+export const DEFAULT_SETTINGS = Object.freeze({
+  leadPersona: '',
+})
+
+/** Validate the top-level settings entry that profile patches override by id. */
+export function resolveSettings(config = {}) {
+  if (config === null || typeof config !== 'object' || Array.isArray(config)) {
+    throw new TypeError('study-team settings must be an object')
+  }
+  const resolved = { ...DEFAULT_SETTINGS }
+  for (const [key, value] of Object.entries(config)) {
+    if (key !== 'leadPersona') {
+      throw new TypeError(`study-team settings has unknown field: ${key}`)
+    }
+    if (typeof value !== 'string') {
+      throw new TypeError('study-team settings leadPersona must be a string')
+    }
+    resolved[key] = value
+  }
+  return Object.freeze(resolved)
+}
+
 export const LABELS = Object.freeze({
   summarizer: 'study summary v2',
   explorer: 'study lookup v2',

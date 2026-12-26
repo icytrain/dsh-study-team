@@ -2,6 +2,17 @@
 # The other presets remain selectable for isolated testing and diagnostics.
 
 - insert:
+    # User-facing settings. Profiles override this entry by id:
+    #   - id: study-team-settings
+    #     config:
+    #       leadPersona: |
+    #         你的助教人设……
+    - id: study-team-settings
+      name: '@icytrain/dsh-study-team/settings'
+      config:
+        # Learner-authored persona and teaching style, inserted before the lead's own instructions.
+        leadPersona: ''
+
     - id: preset-study-lead
       name: '@deepseek-ai/dsh-agent-preset'
       config:
