@@ -12,11 +12,29 @@ import { test } from 'node:test'
 
 import { git, gitSandbox, runNode } from './helpers/git-sandbox.mjs'
 
-const FILES = ['scripts/release.mjs', 'CHANGELOG.md', 'package.json', 'package-lock.json']
+const FILES = ['scripts/release.mjs', 'package.json', 'package-lock.json']
 
-/** A sandbox whose package is at `version`, with the real "未发布" section. */
+// Written into every sandbox. The real CHANGELOG.md cannot be copied: right
+// after a release its "未发布" section is empty and every release would fail.
+const CHANGELOG = `# 更新日志
+
+## [未发布]
+
+### 修复
+
+- 沙盒里的一条修复说明。
+
+## [1.2.3] - 2026-01-01
+
+### 修复
+
+- 上一版的说明。
+`
+
+/** A sandbox whose package is at `version`, with a filled "未发布" section. */
 const sandboxAt = (t, version) =>
   gitSandbox(t, FILES, (work) => {
+    writeFileSync(path.join(work, 'CHANGELOG.md'), CHANGELOG)
     for (const file of ['package.json', 'package-lock.json']) {
       const target = path.join(work, file)
       const data = JSON.parse(readFileSync(target, 'utf8'))
@@ -68,11 +86,10 @@ test('--notes prints the section of a released version', async (t) => {
   release(work, 'patch')
   const run = release(work, '--notes', '1.2.4')
   assert.equal(run.status, 0, run.stderr)
-  // Everything after the version heading, which ends at its date.
-  const changelog = readFileSync(path.join(work, 'CHANGELOG.md'), 'utf8')
-  const body = changelog.slice(changelog.indexOf('\n', changelog.indexOf('## [1.2.4]')) + 1)
-  assert.equal(run.stdout, `${body.trim()}\n`)
-  assert.ok(!/^## /m.test(run.stdout), 'the notes keep their ### groups but no version heading')
+  // Only the released section: the groups under it, without its heading and
+  // date, and without the older version that follows.
+  assert.equal(run.stdout, '### 修复\n\n- 沙盒里的一条修复说明。\n')
+  assert.ok(!run.stdout.includes('1.2.3'), 'the notes of one version exclude the next')
 })
 
 test('the unreleased section must have content', async (t) => {
