@@ -1,6 +1,6 @@
 {
   "name": "@icytrain/dsh-study-team",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "private": true,
   "description": "A study-assistant team with isolated lead turns, brokered context, persistent executors, and shared learning memory.",
   "type": "module",
