@@ -152,14 +152,22 @@ Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。
 
 ## 开发与验证
 
+开发需要 Node 26 或更高版本、`uv` 和网络。
+
 ```powershell
-npm test                    # 离线：core 测试 + 知识库测试，不消耗模型额度
-npm run test:integration    # 真实模型：首轮、追问、冷恢复三轮，需要 DEEPSEEK_API_KEY
-npm run pack:release        # 发布打包：先自动跑 npm test，再在 dist/ 生成 tgz
+npm test                    # Biome 检查 + core 测试 + 知识库测试；不消耗模型额度，约 25 秒
+npm run test:integration    # 真实模型：首轮、追问、冷恢复三轮，需要 DEEPSEEK_API_KEY，消耗额度
 npm run install:profile -- --profile desktop   # 在仓库内安装插件并同步个人 skill
+npm run release -- patch --dry-run   # 预览发布；去掉 --dry-run 才会真正提交、打 tag 并推送
 ```
 
-改动了 `src/` 或 `cordis.patch.yml` 时才需要跑集成测试。首次运行前把 `.env.example` 复制为 `.env` 并填入模型 key（`.env` 已被 git 忽略）。模型路由不在仓库里写死：每一项先读 `.env`，再读同名环境变量，最后用 DeepSeek 官方 API 的默认值；换别的提供商时在 `.env` 里设置 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`DEEPSEEK_API`。发布前另按 [GUI 手测清单](docs/GUI_CHECKLIST.md) 人工确认桌面端行为。协作规则见 [AGENTS.md](AGENTS.md)。
+`npm test` 是唯一认可的验证，每次提交前都要跑。它需要网络，因为 scratch 测试会通过 `uv` 从 PyPI 安装 `pyparsing`。
+
+改动了 `src/` 或 `cordis.patch.yml` 时才需要跑集成测试。它在隔离的 `DSH_HOME` 里运行，不碰真实的 `~/.dsh`：全部通过后删除该目录，失败时保留以便排查。首次运行前把 `.env.example` 复制为 `.env` 并填入模型 key（`.env` 已被 git 忽略）。模型路由不在仓库里写死：每一项先读 `.env`，再读同名环境变量，最后用 DeepSeek 官方 API 的默认值；换别的提供商时在 `.env` 里设置 `DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`DEEPSEEK_API`。
+
+改动涉及交付、会话恢复或停止生成时，另按 [GUI 手测清单](docs/GUI_CHECKLIST.md) 人工确认桌面端行为。
+
+提交、推送、CI 和发布的规则见 [AGENTS.md](AGENTS.md)；每个版本的变更记录在 [CHANGELOG.md](CHANGELOG.md)，发布时该小节成为 GitHub Release 的说明。
 
 - [设计与行为契约](docs/V2_DESIGN.md)
 - [插件展示简介](docs/DETAIL.md)

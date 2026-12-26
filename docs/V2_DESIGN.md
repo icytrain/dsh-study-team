@@ -17,7 +17,7 @@
 - v1 只作为历史基线保留，不在 v1 的 `lead.js` 上继续堆补丁。
 - v2 从零开始，不迁移任何旧对话、memory、scratch 或插件配置。
 - v1 由 `v1` 分支和 `v1.0.0` tag 保留在提交 `059dfb0`；v2 从新的 orphan 根提交开始，不与 v1 共享文件历史。
-- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本，当前版本为 `v2.2.0`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
+- v2 的直出前基线由 `v2.0.0` tag 标记，`v2.1.0` 标记直出版本；之后的版本见 `CHANGELOG.md`。`v2` 分支及独立 worktree 仅用于开发，不再是保存 v1 所必需的目录。
 - 不迁移或恢复 v1 executor Session，不兼容 v1 executor 标签或 pool。
 - 旧 `memory/` 不由插件迁移或清理，v2 不兼容旧 memory 文件结构。
 - 旧 `knowledge_base/` 由学习者备份后重新建立，v2 不兼容旧知识库格式。
@@ -787,7 +787,7 @@ DSH 可能需要在安装或更新后重启才能干净加载某些 Host/preset/
 - 知识库新格式与增量更新测试通过。
 - 当前安装已更新，DSH 已按要求重启，新 Session 的真实核心链路通过。
 - README、DETAIL、prompt、实际工具表和配置一致。
-- `main` 指向 v2.2.0；v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
+- v1 由 `v1` 分支与 `v1.0.0` tag 保留，v2 的工作可位于任意包含同一仓库的 worktree。
 - 不宣称 prompt 目录约束是安全边界，不宣称旧对话、executor、memory、KB、scratch 或配置得到迁移。
 
 ## 19. 当前实施状态（2026-12-25）
