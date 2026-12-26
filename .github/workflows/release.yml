@@ -10,7 +10,10 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Windows Desktop is the primary verified environment (see README), and the
+    # core suite has platform-specific expectations. Release only what is tested
+    # on that baseline.
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -21,8 +24,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
 
       - name: Check tag matches package.json version
+        shell: bash
         run: |
-          version="$(node -p "require('./package.json').version")"
+          version=$(node -p "require('./package.json').version")
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
             echo "tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
             exit 1
@@ -33,6 +37,7 @@ jobs:
         run: npm run pack:release
 
       - name: Create GitHub Release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release create "${GITHUB_REF_NAME}" dist/*.tgz --title "${GITHUB_REF_NAME}" --generate-notes
