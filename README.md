@@ -30,11 +30,13 @@ node package/scripts/install-profile.mjs --profile desktop --tgz <tgz的绝对�
 
 DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入用户 PATH，之后重新打开终端；用 `dsh --version` 确认）。
 
+`--tgz` 不能省。不带它时脚本把**解压出的 `package/` 目录**交给 DSH，DSH 链接到这个目录，删掉它插件就失效。带上它时 DSH 记录的是 tgz 的路径，并把包内容复制进 profile，所以脚本跑完后解压出的 `package/` 目录可以删除；需要保留的是 tgz 本身，升级或重装时还会用到它。
+
 脚本会先移除旧条目再安装插件，并把包内的 `skills/course-knowledge-base/` 同步到 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。如果个人 skill 目录中已有同名 skill：内容与包内一致时不做改动；不一致时先把它移到 `%USERPROFILE%\.dsh\skill-backups\course-knowledge-base-<时间戳>`，再写入新版本（备份放在 skills 目录之外，不会被 DSH 当成 skill 加载）。命令可以重复执行；升级或更换 tgz 位置也使用同一条命令。脚本固定写入 `%USERPROFILE%\.dsh`，不读取 `DSH_HOME`。
 
 安装完成后重启 DSH，新建 Session，确认可以选择 **Study lead**，并能调用 `/course-knowledge-base`。
 
-注意：DSH 把本地插件记录为**绝对路径链接**。tgz 移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
+注意：DSH 按绝对路径记录本地插件，安装时记下的是 tgz 的位置。tgz 移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
 
 插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study lead**，其余四个用于内部协作和诊断。
 

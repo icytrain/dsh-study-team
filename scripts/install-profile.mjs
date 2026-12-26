@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process'
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -27,6 +28,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  unlinkSync,
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -58,6 +60,17 @@ if (process.platform === 'win32' && spawnSync('where', ['dsh'], { stdio: 'ignore
 spawnSync(...dshCommand('plugin', '--profile', profile, 'remove', pkg.name), {
   stdio: 'ignore',
 })
+// `remove` can leave the installed entry behind (seen with a link whose target
+// had been deleted), and `add` then waits indefinitely trying to replace it.
+const installed = path.join(dshHome, 'profiles', profile, 'node_modules', ...pkg.name.split('/'))
+try {
+  removeLeftover(installed)
+} catch (error) {
+  fail(
+    `dsh plugin remove left ${installed} behind and it could not be removed: ${error.message}. ` +
+      'Delete that entry yourself, then run this command again.',
+  )
+}
 const added = dsh('plugin', '--profile', profile, 'add', target)
 if (added.status !== 0) {
   // DSH checks every bundle already listed in the profile before installing.
@@ -74,6 +87,21 @@ console.log(`installed ${pkg.name} into profile "${profile}" from ${target}`)
 syncSkill()
 
 if (profile === 'desktop') console.log('Restart DSH for the desktop profile to load the changes.')
+
+/** Delete an installed plugin entry that `dsh plugin remove` left in place. A
+ * link is only unlinked, never followed into its target. */
+function removeLeftover(entry) {
+  let stat
+  try {
+    stat = lstatSync(entry)
+  } catch (error) {
+    if (error.code === 'ENOENT') return
+    throw error
+  }
+  if (stat.isSymbolicLink()) unlinkSync(entry)
+  else rmSync(entry, { recursive: true })
+  console.log(`removed the leftover plugin entry ${entry}`)
+}
 
 /** Replace the personal copy of the skill with the bundled one. */
 function syncSkill() {
