@@ -8,6 +8,7 @@
 
 - 每次推送到 `main` 和每个 PR 都会运行 CI（Biome 检查和 `npm test`），并校验提交信息符合 `type: subject`。
 - 发布改用 `npm run release`；GitHub Release 的说明取自本文件对应版本的小节，不再自动生成。
+- `package.json` 声明需要 Node 26 或更高版本（`engines.node`）。安装脚本和开发验证都以此为准。
 
 ### 修复
 

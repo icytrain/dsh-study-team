@@ -38,6 +38,7 @@
     "tests/integration/*.js"
   ],
   "engines": {
+    "node": ">=26",
     "dsh": "^0.3.0-rc.5"
   },
   "license": "LicenseRef-MITNC-1.0",
