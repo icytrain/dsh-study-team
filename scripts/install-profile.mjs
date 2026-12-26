@@ -3,7 +3,9 @@
  * course-knowledge-base skill into the personal DSH skills directory.
  *
  *   node scripts/install-profile.mjs [--profile <name>] [--tgz <file>]
- *   npm run install:profile -- --profile desktop
+ *   npm run install:profile [-- --profile <name>]
+ *
+ * The profile defaults to `desktop`.
  *
  * DSH records a local plugin as `link:<absolute path>`, so the install breaks
  * whenever the repository or tarball moves. Run this again from the new

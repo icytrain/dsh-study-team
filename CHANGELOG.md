@@ -8,6 +8,7 @@
 
 - 设计文档从 `docs/V2_DESIGN.md` 改名为 `docs/DESIGN.md`，只描述当前的行为契约，不再记录重写过程、版本节点和历次变更。
 - 日常 CI 不再单独运行 Biome 检查，`npm test` 的第一步已经包含它。
+- `npm run install:profile` 不再自带 `--profile desktop`，改由安装脚本自己默认为 desktop；用法不变，装进其他 profile 时用 `-- --profile <name>`。
 
 ## [2.3.2] - 2026-12-26
 
