@@ -1,6 +1,6 @@
 {
   "name": "@icytrain/dsh-study-team",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "A study-assistant team with isolated lead turns, brokered context, persistent executors, and shared learning memory.",
   "type": "module",
@@ -16,6 +16,7 @@
   "exports": {
     ".": "./index.js",
     "./lead": "./src/lead.js",
+    "./settings": "./src/settings.js",
     "./tests/integration/preset-selector.js": "./tests/integration/preset-selector.js",
     "./tests/integration/resume-runner.js": "./tests/integration/resume-runner.js",
     "./locale/*.json": "./locale/*.json",
@@ -27,6 +28,7 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
+    "scripts/install-profile.mjs",
     "skills",
     "icon.svg",
     "LICENSE"

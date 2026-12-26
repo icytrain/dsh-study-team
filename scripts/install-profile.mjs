@@ -24,6 +24,12 @@ const target = args.tgz
   ? resolveExisting(path.resolve(args.tgz), 'tgz')
   : resolveExisting(fileURLToPath(new URL('..', import.meta.url)), 'repository')
 
+// On Windows `cmd.exe` itself always spawns, so a missing `dsh` shows up as a
+// non-zero exit from `add` instead of ENOENT. Probe PATH first for a clear error.
+if (process.platform === 'win32' && spawnSync('where', ['dsh'], { stdio: 'ignore' }).status !== 0) {
+  fail('`dsh` is not on PATH. Install the DSH CLI from the desktop app (it adds dsh to the user PATH), then reopen the terminal.')
+}
+
 // Remove first so a stale link to an old location is replaced, and so `add`
 // performs a fresh install that also registers the bundle. Failure is expected
 // when the plugin was never installed.

@@ -58,6 +58,23 @@ test('local secret files cannot be committed', () => {
   assert.ok(existsSync(path.join(root, '.env.example')), '.env.example documents the required variables')
 })
 
+test('npm scripts only reference local files that ship in the package', () => {
+  const covered = file => pkg.files.some(entry => {
+    if (file === entry || file.startsWith(`${entry}/`)) return true
+    const pattern = entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')
+    return new RegExp(`^${pattern}$`).test(file)
+  })
+  for (const [name, command] of Object.entries(pkg.scripts)) {
+    for (const match of command.matchAll(/(?:^|\s)(scripts\/[A-Za-z0-9._/-]+)/g)) {
+      const file = match[1]
+      assert.ok(existsSync(path.join(root, file)), `script "${name}" references missing ${file}`)
+      // Developer-only test scripts stay out of the tarball; user-facing scripts must ship.
+      if (name.startsWith('test')) continue
+      assert.ok(covered(file), `script "${name}" references ${file}, which is not in package.json "files"`)
+    }
+  }
+})
+
 test('package name and integration overlays agree', () => {
   for (const file of ['headless-study.patch.yml', 'headless-resume.patch.yml']) {
     const text = readFileSync(path.join(root, 'tests/integration', file), 'utf8')

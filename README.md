@@ -31,6 +31,18 @@ npm run install:profile -- --profile desktop
 
 也可以在 DSH 界面中打开 **Plugins → Add plugin**，选择仓库根目录（即包含 `package.json` 和 `cordis.patch.yml` 的目录）。
 
+### 从 Release 安装（tgz）
+
+如果拿到的是 GitHub Release 里的 `icytrain-dsh-study-team-<版本>.tgz`，先解压并进入 `package/` 目录（包含 `package.json`），然后二选一：
+
+```powershell
+node scripts/install-profile.mjs --profile desktop --tgz <tgz的绝对路径>
+# 或直接
+dsh plugin --profile desktop add <tgz的绝对路径>
+```
+
+第一种写法会先移除旧条目再安装，适合升级或换位置；第二种适合首次安装。两者都要求 `dsh` 已在 PATH 中，完成后重启 DSH。tgz 或解压目录请放在不会再移动的位置。
+
 注意：DSH 把本地插件记录为**绝对路径链接**。仓库移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
 
 插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study lead**，其余四个用于内部协作和诊断。
@@ -102,9 +114,21 @@ Lead 会在第一批并行获取相关记忆与历史，课程资料按需同批
 
 ## 配置助教人设
 
-当前没有独立的 GUI 人设配置项。需要自定义性格、口吻或教学风格时，在插件 `cordis.patch.yml` 的 `preset-study-lead` 人设 `prefix` 中添加你的内容。
+人设是插件的一个配置项 `leadPersona`，不需要修改插件文件。在 DSH profile 的 `cordis.patch.yml`（桌面版默认是 `~/.dsh/profiles/desktop/cordis.patch.yml`）中，按 id 覆盖 bundle 自带的 `study-team-settings` 条目：
 
-只添加风格和教学偏好，不要删除已有的职责、检索和交付规则。Lead 会把其中与当前任务相关的要点写入 executor brief。升级插件前先备份你自行添加的人设。
+```yaml
+- id: study-team-settings
+  config:
+    leadPersona: |
+      你是一位耐心的助教，讲解简洁，先给直觉再给定义。
+      举例优先使用课程资料中的例题。
+```
+
+保存后 DSH 在下一次模型调用时读取新值；没有生效时重启 DSH。留空或不写该条目则不添加任何内容。
+
+插件把你写的内容原样插在 Study lead 系统提示词中人设的最前面，位于插件自身的职责、检索和交付规则之前。只写风格和教学偏好即可；lead 会把其中与当前任务相关的要点写入 executor brief，由 executor 按此口吻回答。
+
+这个条目属于你的 profile，升级插件不会覆盖它。
 
 ## 数据目录
 
@@ -126,7 +150,7 @@ Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。
 
 ## 升级与卸载
 
-升级时分别更新插件 bundle 和个人 skill 目录，并按需要重启 DSH。先备份自定义人设和知识库。
+升级时分别更新插件 bundle 和个人 skill 目录，并按需要重启 DSH。先备份知识库。
 
 禁用或移除插件不会自动删除已经生成的知识库、memory、scratch、executor Session 或其他学习数据；需要删除时请自行确认目录后再操作。
 
