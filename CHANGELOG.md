@@ -4,6 +4,10 @@
 
 ## [未发布]
 
+### 变更
+
+- 每次推送到 `main` 和每个 PR 都会运行 CI（Biome 检查和 `npm test`），并校验提交信息符合 `type: subject`。
+
 ### 修复
 
 - 安装脚本会先清掉 `dsh plugin remove` 留下的插件条目，再执行安装，避免 `add` 卡在替换旧条目上。

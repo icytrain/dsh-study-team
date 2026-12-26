@@ -1,0 +1,78 @@
+name: CI
+
+# Runs on every push to `main` and on every pull request. Pushes of tags only
+# trigger the Release workflow.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push supersedes an older run of the same branch or pull request.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    # Every commit of the push must follow `type: subject` (see AGENTS.md §3).
+    # There is no local git hook, so this is where the format is enforced.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The push range starts at the previous tip, which needs full history.
+          fetch-depth: 0
+          # On a pull request, check the branch's own commits, not the merge ref.
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Check commit messages
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          # Passed through the environment, not interpolated, so a title cannot
+          # inject shell syntax.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            node scripts/check-commits.mjs --title "$PR_TITLE"
+            node scripts/check-commits.mjs --range "origin/$BASE..HEAD"
+          elif [[ "$BEFORE" =~ ^0+$ ]]; then
+            # First push to the branch: there is no earlier tip to start from.
+            node scripts/check-commits.mjs HEAD
+          else
+            node scripts/check-commits.mjs --range "$BEFORE..HEAD"
+          fi
+
+  test:
+    # Windows Desktop is the primary verified environment (see README), and the
+    # core suite has platform-specific expectations.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      # `npm test` runs biome, which is a devDependency.
+      - run: npm ci
+
+      # `npm test` runs the knowledge-base tests through uv.
+      - uses: astral-sh/setup-uv@v5
+
+      - run: npm run lint
+
+      - run: npm test
