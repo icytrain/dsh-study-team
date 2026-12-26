@@ -71,13 +71,16 @@ test('local secret files cannot be committed', () => {
   )
 })
 
+/** Scripts for developing the plugin. They never run from an installed
+ * profile, so their files stay out of the tarball. */
+const DEVELOPER_ONLY = (name) => name.startsWith('test') || name === 'release'
+
 test('npm scripts only reference local files that ship in the package', () => {
   for (const [name, command] of Object.entries(pkg.scripts)) {
     for (const match of command.matchAll(/(?:^|\s)(scripts\/[A-Za-z0-9._/-]+)/g)) {
       const file = match[1]
       assert.ok(existsSync(path.join(root, file)), `script "${name}" references missing ${file}`)
-      // Developer-only test scripts stay out of the tarball; user-facing scripts must ship.
-      if (name.startsWith('test')) continue
+      if (DEVELOPER_ONLY(name)) continue
       assert.ok(
         pkg.files.includes(file),
         `script "${name}" references ${file}, which is not listed in package.json "files"`,

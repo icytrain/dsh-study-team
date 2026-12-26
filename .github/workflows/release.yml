@@ -1,5 +1,7 @@
 name: Release
 
+# Runs only when a `v*` tag is pushed. Tags are created by `npm run release`
+# (scripts/release.mjs), which is the only supported way to publish.
 on:
   push:
     tags:
@@ -14,18 +16,24 @@ jobs:
     # core suite has platform-specific expectations. Release only what is tested
     # on that baseline.
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+          cache: npm
 
       # `npm test` runs biome, which is a devDependency.
       - run: npm ci
 
       - uses: astral-sh/setup-uv@v5
 
+      # The four checks mirror what `npm run release` guarantees locally, so a
+      # tag made by hand cannot publish an untested or undocumented build.
       - name: Check tag matches package.json version
         shell: bash
         run: |
@@ -35,6 +43,24 @@ jobs:
             exit 1
           fi
 
+      - name: Check tag is annotated
+        shell: bash
+        run: |
+          if [ "$(git cat-file -t "${GITHUB_REF_NAME}")" != "tag" ]; then
+            echo "tag ${GITHUB_REF_NAME} is lightweight; create it with npm run release"
+            exit 1
+          fi
+
+      - name: Check tag points at the release commit
+        shell: bash
+        run: node scripts/check-commits.mjs --expect-release "$(node -p "require('./package.json').version")"
+
+      # Fails when CHANGELOG.md has no non-empty section for this version, and
+      # writes that section as the release notes.
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: node scripts/release.mjs --notes "$(node -p "require('./package.json').version")" --out release-notes.md
+
       # prepack runs `npm test`, so the tarball is only produced when tests pass.
       - name: Pack release
         run: npm run pack:release
@@ -43,4 +69,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" dist/*.tgz --title "${GITHUB_REF_NAME}" --generate-notes
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.tgz --title "${GITHUB_REF_NAME}" --notes-file release-notes.md

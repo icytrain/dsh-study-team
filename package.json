@@ -13,7 +13,8 @@
     "test:integration": "node scripts/integration.mjs",
     "prepack": "npm test",
     "pack:release": "node -e \"require('node:fs').mkdirSync('dist', { recursive: true })\" && npm pack --pack-destination dist",
-    "install:profile": "node scripts/install-profile.mjs --profile desktop"
+    "install:profile": "node scripts/install-profile.mjs --profile desktop",
+    "release": "node scripts/release.mjs"
   },
   "exports": {
     ".": "./index.js",

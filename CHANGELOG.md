@@ -7,6 +7,7 @@
 ### 变更
 
 - 每次推送到 `main` 和每个 PR 都会运行 CI（Biome 检查和 `npm test`），并校验提交信息符合 `type: subject`。
+- 发布改用 `npm run release`；GitHub Release 的说明取自本文件对应版本的小节，不再自动生成。
 
 ### 修复
 
