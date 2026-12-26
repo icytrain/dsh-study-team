@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: 26
 
+      # `npm test` runs biome, which is a devDependency.
+      - run: npm ci
+
       - uses: astral-sh/setup-uv@v5
 
       - name: Check tag matches package.json version
