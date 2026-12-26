@@ -47,7 +47,6 @@ export class ChildRuntime {
       timedOut = true
       controller.abort(new HelperTimeoutError(spec.label, spec.timeoutMs))
     }, spec.timeoutMs)
-    timer?.unref?.()
 
     try {
       activation = await this.ctx.subagents.startActivation({
