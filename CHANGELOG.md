@@ -12,4 +12,5 @@
 
 ### 修复
 
+- 安装脚本在设置了 `DSH_HOME` 时把它作为 DSH 目录：插件、skill 和备份都落在同一个目录下。此前 skill 固定写到 `~/.dsh/skills`，设了 `DSH_HOME` 的人装完后 `/course-knowledge-base` 用不了。未设置时行为不变。
 - 安装脚本会先清掉 `dsh plugin remove` 留下的插件条目，再执行安装，避免 `add` 卡在替换旧条目上。

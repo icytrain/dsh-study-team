@@ -10,9 +10,11 @@
  * location; it is idempotent. Requires the `dsh` CLI on PATH (on Windows:
  * `dsh.cmd`, added by the DSH desktop app).
  *
- * The skill always goes to `~/.dsh/skills`; `$DSH_HOME` is not read. DSH
- * scans that directory one level deep for `<name>/SKILL.md`, so an existing
- * copy is backed up outside it, and only when its content differs.
+ * The DSH home is `$DSH_HOME` when it is set, otherwise `~/.dsh`, which is
+ * the same rule DSH itself follows. The plugin goes to
+ * `<home>/profiles/<name>` through the CLI, and the skill to `<home>/skills`,
+ * where DSH scans one level deep for `<name>/SKILL.md`; an existing copy is
+ * backed up outside that directory, and only when its content differs.
  *
  * @module
  */
@@ -43,7 +45,10 @@ const profile = args.profile ?? 'desktop'
 // Every check runs before the profile is touched, so a failure leaves it as it was.
 const target = args.tgz ? resolveExisting(path.resolve(args.tgz), 'tgz') : packageRoot
 const skillSource = resolveExisting(path.join(packageRoot, 'skills', SKILL_NAME), 'bundled skill')
-const dshHome = path.join(os.homedir(), '.dsh')
+// DSH resolves its home the same way: the variable first, then `~/.dsh`. An
+// empty value counts as unset, and a relative one is taken from the cwd.
+const configuredHome = process.env.DSH_HOME?.trim()
+const dshHome = configuredHome ? path.resolve(configuredHome) : path.join(os.homedir(), '.dsh')
 const skillDest = path.join(dshHome, 'skills', SKILL_NAME)
 
 // On Windows `cmd.exe` itself always spawns, so a missing `dsh` shows up as a
