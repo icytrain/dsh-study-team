@@ -191,7 +191,8 @@ test('a corrupted registry fails every operation explicitly and is never overwri
   const clock = makeClock();
   const registry = createExecutorRegistry({ workspace, now: clock.now });
   await registerThread(registry, 'math', clock);
-  const file = fileOf(workspace);
+  // The registry canonicalizes its workspace (realpath), which can differ from the raw temp path.
+  const file = fileOf(await fs.realpath(workspace));
 
   for (const [name, text, code] of [
     ['invalid JSON', '{ not json', 'REGISTRY_CORRUPTED'],

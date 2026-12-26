@@ -21,29 +21,26 @@ Study Team 是 DeepSeek Harness（DSH）的课程学习插件，提供课程知�
 
 ## 安装插件
 
-DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入用户 PATH，之后重新打开终端；用 `dsh --version` 确认）。在仓库根目录执行：
+从 [GitHub Releases](https://github.com/icytrain/dsh-study-team/releases) 下载对应版本的 `icytrain-dsh-study-team-<版本>.tgz`，放在一个不会再移动的位置，然后安装。
+
+DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入用户 PATH，之后重新打开终端；用 `dsh --version` 确认）。
+
+首次安装：
 
 ```powershell
-npm run install:profile -- --profile desktop
-```
-
-它调用 `dsh plugin --profile desktop add <仓库绝对路径>`，可以重复执行。然后重启 DSH，新建 Session，确认可以选择 **Study lead**。
-
-也可以在 DSH 界面中打开 **Plugins → Add plugin**，选择仓库根目录（即包含 `package.json` 和 `cordis.patch.yml` 的目录）。
-
-### 从 Release 安装（tgz）
-
-如果拿到的是 GitHub Release 里的 `icytrain-dsh-study-team-<版本>.tgz`，先解压并进入 `package/` 目录（包含 `package.json`），然后二选一：
-
-```powershell
-node scripts/install-profile.mjs --profile desktop --tgz <tgz的绝对路径>
-# 或直接
 dsh plugin --profile desktop add <tgz的绝对路径>
 ```
 
-第一种写法会先移除旧条目再安装，适合升级或换位置；第二种适合首次安装。两者都要求 `dsh` 已在 PATH 中，完成后重启 DSH。tgz 或解压目录请放在不会再移动的位置。
+升级或更换 tgz 位置（会先移除旧条目再安装）：
 
-注意：DSH 把本地插件记录为**绝对路径链接**。仓库移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
+```powershell
+dsh plugin --profile desktop remove @icytrain/dsh-study-team
+dsh plugin --profile desktop add <tgz的绝对路径>
+```
+
+安装完成后重启 DSH，新建 Session，确认可以选择 **Study lead**。
+
+注意：DSH 把本地插件记录为**绝对路径链接**。tgz 移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
 
 插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study lead**，其余四个用于内部协作和诊断。
 
