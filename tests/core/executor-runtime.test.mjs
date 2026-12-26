@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -33,8 +33,10 @@ const markdown = [
 ].join('\n')
 
 async function harness(t, options = {}) {
-  const workspace = await mkdtemp(path.join(tmpdir(), 'study-executor-runtime-'))
-  t.after(() => rm(workspace, { recursive: true, force: true }))
+  const root = await mkdtemp(path.join(tmpdir(), 'study-executor-runtime-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  // The runtime canonicalizes its workspace (realpath), which can differ from the raw temp path.
+  const workspace = await realpath(root)
   const runs = [...(options.runs ?? [])]
   const continuations = [...(options.continuations ?? [])]
   const calls = { runs: [], continuations: [], releases: [] }
