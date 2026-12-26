@@ -8,8 +8,11 @@
 // MEMORY_STATE_CORRUPT instead.
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+
+import { canonicalPath, renameWithRetry } from '../runtime/fs.js'
+import { createQueue } from '../runtime/queue.js'
 
 export const STATE_VERSION = 2
 export const STATE_DIR = '.study-team'
@@ -27,17 +30,8 @@ export function stateFilePath(workspace) {
   return path.join(path.resolve(workspace), STATE_DIR, STATE_FILE)
 }
 
-// Realpath gives one identity per directory for path spellings that differ in
-// case, separators or `..` segments. If the directory is missing or cannot be
-// resolved, the resolved path is used instead.
-async function workspaceIdentity(workspace) {
-  const resolved = path.resolve(workspace)
-  try {
-    return await realpath(resolved)
-  } catch {
-    return resolved
-  }
-}
+// One queue per workspace directory, shared by every lead that uses it.
+const queue = createQueue()
 
 function leadKey(leadSessionId, workspace) {
   return JSON.stringify([leadSessionId, workspace])
@@ -131,25 +125,11 @@ async function readState(file) {
   return validateState(parsed, file)
 }
 
-async function replaceFile(temp, target) {
-  // Windows can answer EPERM/EBUSY while another process (indexer, AV) holds the target open.
-  const retryable = new Set(['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'])
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await rename(temp, target)
-      return
-    } catch (error) {
-      if (!retryable.has(error?.code) || attempt >= 20) throw error
-      await new Promise((resolve) => setTimeout(resolve, 10 * (attempt + 1)))
-    }
-  }
-}
-
 async function writeState(file, state) {
   const temp = `${file}.${process.pid}.${randomUUID()}.tmp`
   try {
     await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
-    await replaceFile(temp, file)
+    await renameWithRetry(temp, file)
   } catch (error) {
     try {
       await unlink(temp)
@@ -158,22 +138,6 @@ async function writeState(file, state) {
     }
     throw error
   }
-}
-
-// One queue per workspace directory, shared by every lead that uses it.
-const queues = new Map()
-
-function enqueue(key, task) {
-  const run = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(task)
-  // The queue slot must not carry a rejection: callers already receive it via
-  // `run`, and the next task must start regardless of the previous outcome.
-  const tracked = run
-    .catch(() => {})
-    .finally(() => {
-      if (queues.get(key) === tracked) queues.delete(key)
-    })
-  queues.set(key, tracked)
-  return run
 }
 
 function findLead(state, key) {
@@ -192,7 +156,7 @@ export async function listPending({ leadSessionId, workspace }) {
   normalize({ leadSessionId, workspace })
   const file = stateFilePath(workspace)
   const state = await readState(file)
-  const identity = await workspaceIdentity(workspace)
+  const identity = await canonicalPath(workspace)
   const lead = findLead(state, leadKey(leadSessionId, identity))
   return (lead ? lead.pending : []).map((entry) => ({ ...entry }))
 }
@@ -214,12 +178,12 @@ export async function addAborted({
   if (typeof text !== 'string') throw new TypeError('text must be a string')
   if (at !== null && typeof at !== 'number') throw new TypeError('at must be a number or null')
 
-  const identity = await workspaceIdentity(workspace)
+  const identity = await canonicalPath(workspace)
   const file = path.join(identity, STATE_DIR, STATE_FILE)
   const key = leadKey(leadSessionId, identity)
   const event = { turnId, messageId, text }
 
-  return enqueue(identity, async () => {
+  return queue.run(identity, async () => {
     await mkdir(path.dirname(file), { recursive: true })
     const state = await readState(file)
     let lead = findLead(state, key)
@@ -264,11 +228,11 @@ export async function settle({ leadSessionId, workspace, ids }) {
     throw new TypeError('ids must be an array of non-empty strings')
   }
 
-  const identity = await workspaceIdentity(workspace)
+  const identity = await canonicalPath(workspace)
   const file = path.join(identity, STATE_DIR, STATE_FILE)
   const key = leadKey(leadSessionId, identity)
 
-  return enqueue(identity, async () => {
+  return queue.run(identity, async () => {
     const state = await readState(file)
     const lead = findLead(state, key)
     const current = new Set(lead ? lead.pending.map((entry) => entry.id) : [])

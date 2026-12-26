@@ -4,6 +4,11 @@ export function textOf(blocks) {
   return rawTextOf(blocks).trim()
 }
 
+/** Whether a session event added to the surface, as opposed to replacing a part of it. */
+export function isAppended(event) {
+  return event.surfaceOp === undefined || event.surfaceOp === 'append'
+}
+
 export function rawTextOf(blocks) {
   if (!Array.isArray(blocks)) return ''
   return blocks

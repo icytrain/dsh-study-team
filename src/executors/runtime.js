@@ -1,20 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 
 import { LABELS, PRESETS } from '../config.js'
 import { isSessionUnavailableError, StudyTeamError } from '../runtime/errors.js'
+import { canonicalPath } from '../runtime/fs.js'
+import { createQueue } from '../runtime/queue.js'
 import { errorText, rawTextOf, threadNameOf, workingDirectoryOf } from '../runtime/utils.js'
 import { createExecutorRegistry } from './registry.js'
-
-async function canonical(directory) {
-  const resolved = path.resolve(directory)
-  try {
-    return await realpath(resolved)
-  } catch {
-    return resolved
-  }
-}
 
 function queueKey(leadId, workspace, thread) {
   return `${leadId}\u0000${workspace}\u0000${thread}`
@@ -38,12 +30,12 @@ export class ExecutorRuntime {
     this.children = children
     this.config = config
     this.registries = new Map()
-    this.queues = new Map()
+    this.queues = createQueue()
     this.catalogValidated = new Set()
   }
 
   async workspaceOf(agent) {
-    return canonical(workingDirectoryOf(this.ctx, agent))
+    return canonicalPath(workingDirectoryOf(this.ctx, agent))
   }
 
   registryFor(workspace) {
@@ -58,17 +50,6 @@ export class ExecutorRuntime {
     return registry
   }
 
-  enqueue(key, task) {
-    const previous = this.queues.get(key) ?? Promise.resolve()
-    const run = previous.catch(() => {}).then(task)
-    const tail = run.catch(() => {})
-    this.queues.set(key, tail)
-    void tail.finally(() => {
-      if (this.queues.get(key) === tail) this.queues.delete(key)
-    })
-    return run
-  }
-
   async ask(agent, args, signal) {
     const brief = String(args.brief ?? '').trim()
     const thread = threadNameOf(args.executor)
@@ -81,7 +62,7 @@ export class ExecutorRuntime {
         code: 'INVALID_THREAD',
       })
     const workspace = await this.workspaceOf(agent)
-    return this.enqueue(queueKey(agent.id, workspace, thread), async () => {
+    return this.queues.run(queueKey(agent.id, workspace, thread), async () => {
       const registry = this.registryFor(workspace)
       const existing = await registry.getActive({
         leadSessionId: agent.id,
@@ -139,7 +120,7 @@ export class ExecutorRuntime {
     if (snapshot.session.agentPreset !== PRESETS.executor) {
       return this.unavailable(entry, 'child preset is not study-executor')
     }
-    const childWorkspace = await canonical(snapshot.session.cwd ?? workspace)
+    const childWorkspace = await canonicalPath(snapshot.session.cwd ?? workspace)
     if (childWorkspace !== workspace)
       return this.unavailable(entry, 'child working directory differs from the registry')
     return snapshot.session
@@ -297,7 +278,7 @@ export class ExecutorRuntime {
         code: 'INVALID_THREAD',
       })
     const workspace = await this.workspaceOf(agent)
-    return this.enqueue(queueKey(agent.id, workspace, thread), async () => {
+    return this.queues.run(queueKey(agent.id, workspace, thread), async () => {
       const registry = this.registryFor(workspace)
       const active = await registry.getActive({
         leadSessionId: agent.id,

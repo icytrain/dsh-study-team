@@ -1,13 +1,12 @@
 import path from 'node:path'
 
 import { LABELS, PRESETS } from '../config.js'
-import { abortError, errorText, textOf, workingDirectoryOf } from '../runtime/utils.js'
+import { createQueue } from '../runtime/queue.js'
+import { abortError, errorText, isAppended, textOf, workingDirectoryOf } from '../runtime/utils.js'
 import { addAborted, listPending, settle } from './state.js'
 
-function appended(event) {
-  return event.surfaceOp === undefined || event.surfaceOp === 'append'
-}
-
+// Groups this runtime's own queues in process. The workspace identity that
+// reaches the disk is the real path, resolved once in state.js.
 function workspaceKey(workspace) {
   return path.resolve(workspace)
 }
@@ -19,8 +18,8 @@ export class MemoryRuntime {
     this.children = children
     this.config = config
     this.turns = new Map()
-    this.queues = new Map()
-    this.leadOperations = new Map()
+    this.queue = createQueue()
+    this.leadOperations = createQueue()
     this.closed = false
   }
 
@@ -32,29 +31,13 @@ export class MemoryRuntime {
     }
   }
 
-  trackLeadOperation(key, operation) {
-    const previous = this.leadOperations.get(key) ?? Promise.resolve()
-    const run = previous.catch(() => {}).then(operation)
-    const tail = run.catch(() => {})
-    this.leadOperations.set(key, tail)
-    void tail.finally(() => {
-      if (this.leadOperations.get(key) === tail) this.leadOperations.delete(key)
-    })
-    return run
-  }
-
+  /** Queue a maintenance task behind the ones already queued for the
+   * workspace. The returned promise never rejects: a failure is logged, since
+   * nobody is waiting for the result of a maintenance run. */
   enqueue(workspace, operation) {
-    const key = workspaceKey(workspace)
-    const previous = this.queues.get(key) ?? Promise.resolve()
-    const run = previous.catch(() => {}).then(operation)
-    const tail = run.catch((error) => {
+    return this.queue.run(workspaceKey(workspace), operation).catch((error) => {
       this.ctx.logger?.warn?.(`study-team: memory maintenance failed (${errorText(error)})`)
     })
-    this.queues.set(key, tail)
-    void tail.finally(() => {
-      if (this.queues.get(key) === tail) this.queues.delete(key)
-    })
-    return tail
   }
 
   onSessionEvent(session, event) {
@@ -75,7 +58,7 @@ export class MemoryRuntime {
     }
     const fold = this.turns.get(session.id)
     if (fold === undefined) return
-    if (event.type === 'user/message' && appended(event) && event.data?.source?.kind === 'user') {
+    if (event.type === 'user/message' && isAppended(event) && event.data?.source?.kind === 'user') {
       const text = textOf(event.data.content)
       if (text.length > 0) {
         fold.prompts.push({
@@ -86,7 +69,7 @@ export class MemoryRuntime {
       }
       return
     }
-    if (event.type === 'assistant/message' && appended(event) && event.data?.turn === fold.turn) {
+    if (event.type === 'assistant/message' && isAppended(event) && event.data?.turn === fold.turn) {
       const text = textOf(event.data.message?.content)
       if (text.length > 0) fold.reply = text
       return
@@ -110,7 +93,7 @@ export class MemoryRuntime {
 
   persistAborted(leadSessionId, fold) {
     const key = `${leadSessionId}\u0000${workspaceKey(fold.workspace)}`
-    return this.trackLeadOperation(key, async () => {
+    return this.leadOperations.run(key, async () => {
       for (const prompt of fold.prompts) {
         await addAborted({
           leadSessionId,
@@ -126,7 +109,7 @@ export class MemoryRuntime {
 
   schedule(parent, fold) {
     const leadKey = `${parent.id}\u0000${workspaceKey(fold.workspace)}`
-    const priorOperations = this.leadOperations.get(leadKey) ?? Promise.resolve()
+    const priorOperations = this.leadOperations.settled(leadKey)
     return this.enqueue(fold.workspace, async () => {
       if (this.closed) return
       await priorOperations
@@ -175,7 +158,8 @@ export class MemoryRuntime {
   }
 
   async waitForReads(workspace, signal) {
-    const tail = this.queues.get(workspaceKey(workspace))
+    // Nothing pending settles at once, even when the caller has aborted.
+    const tail = this.queue.tails.get(workspaceKey(workspace))
     if (tail === undefined) return
     if (signal?.aborted) throw abortError()
     if (signal === undefined) return tail
@@ -194,7 +178,7 @@ export class MemoryRuntime {
   async dispose() {
     this.closed = true
     this.turns.clear()
-    const pending = [...this.queues.values(), ...this.leadOperations.values()]
+    const pending = [...this.queue.tails.values(), ...this.leadOperations.tails.values()]
     await Promise.allSettled(pending)
   }
 }

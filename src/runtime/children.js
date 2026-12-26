@@ -1,9 +1,13 @@
 import { ChildResultError, HelperTimeoutError, StudyTeamError } from './errors.js'
-import { abortError, errorText, makeId, rawTextOf, textOf, throwIfAborted } from './utils.js'
-
-function appended(event) {
-  return event.surfaceOp === undefined || event.surfaceOp === 'append'
-}
+import {
+  abortError,
+  errorText,
+  isAppended,
+  makeId,
+  rawTextOf,
+  textOf,
+  throwIfAborted,
+} from './utils.js'
 
 function stopReasonOf(reason) {
   switch (reason?.kind) {
@@ -279,7 +283,7 @@ export class ChildRuntime {
     if (
       event.type === 'assistant/message' &&
       event.data?.turn === expectedTurn &&
-      appended(event)
+      isAppended(event)
     ) {
       const fold = this.folds.get(session.id) ?? {
         turn: expectedTurn,

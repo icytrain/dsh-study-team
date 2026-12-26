@@ -62,5 +62,3 @@ export const LABELS = Object.freeze({
 })
 
 export const DEFAULT_SEARCH_ROOTS = Object.freeze(['knowledge_base', 'memory'])
-export const REGISTRY_VERSION = 2
-export const MEMORY_STATE_VERSION = 2

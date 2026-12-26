@@ -173,7 +173,7 @@ test('interrupted turns persist learner messages even when event timestamps are 
     type: 'turn/end',
     data: { turn: 1, reason: { kind: 'interrupted' } },
   })
-  await Promise.all([...h.memory.leadOperations.values()])
+  await Promise.all([...h.memory.leadOperations.tails.values()])
   const pending = await listPending({
     leadSessionId: h.parent.id,
     workspace: h.workspace,

@@ -25,6 +25,9 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import { canonicalPath, renameWithRetry } from '../runtime/fs.js'
+import { createQueue } from '../runtime/queue.js'
+
 export const REGISTRY_VERSION = 2
 export const DEFAULT_MAX_ACTIVE_PER_LEAD = 8
 export const REGISTRY_RELATIVE_PATH = '.study-team/executors.json'
@@ -40,31 +43,12 @@ export class RegistryError extends Error {
 }
 
 const invalid = (message) => new RegistryError('REGISTRY_INVALID_ARGUMENT', message)
-const tails = new Map()
+// Process-wide, so every registry instance for one workspace shares a queue.
+const queue = createQueue()
 
-/** Run `task` strictly one at a time per key (process-wide, across instances). */
-function serialize(key, task) {
-  const previous = tails.get(key) ?? Promise.resolve()
-  const run = previous.then(task, task)
-  const tail = run.catch(() => {})
-  tails.set(key, tail)
-  tail.then(() => {
-    if (tails.get(key) === tail) tails.delete(key)
-  })
-  return run
-}
-
+/** Lower-case on Windows, where the file system does not distinguish. */
 function workspaceKey(workspace) {
   return process.platform === 'win32' ? workspace.toLowerCase() : workspace
-}
-
-async function canonicalWorkspace(dir) {
-  const resolved = path.resolve(dir)
-  try {
-    return path.resolve(await fs.realpath(resolved))
-  } catch {
-    return resolved
-  }
 }
 
 function parseRegistry(text, file, workspace) {
@@ -140,20 +124,6 @@ function parseRegistry(text, file, workspace) {
   }
 }
 
-async function replaceFile(temp, target) {
-  // Windows can answer EPERM/EBUSY while another process (indexer, AV) holds the target open.
-  const retryable = new Set(['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'])
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await fs.rename(temp, target)
-      return
-    } catch (error) {
-      if (!retryable.has(error?.code) || attempt >= 20) throw error
-      await new Promise((resolve) => setTimeout(resolve, 10 * (attempt + 1)))
-    }
-  }
-}
-
 async function writeAtomic(file, text) {
   const directory = path.dirname(file)
   await fs.mkdir(directory, { recursive: true })
@@ -165,7 +135,7 @@ async function writeAtomic(file, text) {
     await handle.sync()
     await handle.close()
     handle = undefined
-    await replaceFile(temp, file)
+    await renameWithRetry(temp, file)
   } catch (error) {
     throw new RegistryError(
       'REGISTRY_WRITE_FAILED',
@@ -255,7 +225,7 @@ export class ExecutorRegistry {
     const resolved = path.resolve(dir)
     this.#workspace = resolved
     this.#file = path.join(resolved, ...REGISTRY_RELATIVE_PATH.split('/'))
-    this.#ready = canonicalWorkspace(dir).then((canonical) => {
+    this.#ready = canonicalPath(dir).then((canonical) => {
       this.#workspace = canonical
       this.#file = path.join(canonical, ...REGISTRY_RELATIVE_PATH.split('/'))
     })
@@ -272,7 +242,7 @@ export class ExecutorRegistry {
   /** Every operation first waits for canonicalization, then joins the workspace queue. */
   #transact(mutate) {
     return this.#ready.then(() =>
-      serialize(workspaceKey(this.#workspace), async () => {
+      queue.run(workspaceKey(this.#workspace), async () => {
         const file = this.#file
         let text = null
         try {

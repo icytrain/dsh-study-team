@@ -1,8 +1,5 @@
+import { isAppended } from '../runtime/utils.js'
 import { buildTranscript, formatTranscript } from './transcript.js'
-
-function appended(event) {
-  return event.surfaceOp === undefined || event.surfaceOp === 'append'
-}
 
 /** Adapt real DSH SessionEvent records to the transcript module's pure input. */
 export function normalizeSessionEvents(events) {
@@ -34,7 +31,7 @@ export function normalizeSessionEvents(events) {
           type: 'user/message',
           turnId: currentTurn,
           content: data.content,
-          synthetic: !appended(event) || data.source?.kind !== 'user',
+          synthetic: !isAppended(event) || data.source?.kind !== 'user',
           at: event.time,
         })
         continue
@@ -43,7 +40,7 @@ export function normalizeSessionEvents(events) {
           type: 'assistant/message',
           turnId: data.turn,
           content: data.message?.content,
-          synthetic: !appended(event) || data.message?.source?.kind !== 'model',
+          synthetic: !isAppended(event) || data.message?.source?.kind !== 'model',
           at: event.time,
         })
         continue
