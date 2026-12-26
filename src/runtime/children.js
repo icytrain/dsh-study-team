@@ -7,12 +7,17 @@ function appended(event) {
 
 function stopReasonOf(reason) {
   switch (reason?.kind) {
-    case 'completed': return 'completed'
+    case 'completed':
+      return 'completed'
     case 'aborted':
-    case 'interrupted': return 'aborted'
-    case 'max-tokens': return 'max-tokens'
-    case 'blocked': return 'refusal'
-    default: return 'error'
+    case 'interrupted':
+      return 'aborted'
+    case 'max-tokens':
+      return 'max-tokens'
+    case 'blocked':
+      return 'refusal'
+    default:
+      return 'error'
   }
 }
 
@@ -28,7 +33,10 @@ export class ChildRuntime {
   }
 
   assertOpen() {
-    if (this.closed) throw new StudyTeamError('study-team child runtime is disposed', { code: 'RUNTIME_DISPOSED' })
+    if (this.closed)
+      throw new StudyTeamError('study-team child runtime is disposed', {
+        code: 'RUNTIME_DISPOSED',
+      })
   }
 
   async run(spec) {
@@ -43,10 +51,13 @@ export class ChildRuntime {
     const abortFromCaller = () => controller.abort(spec.signal.reason)
     if (spec.signal?.aborted) abortFromCaller()
     else spec.signal?.addEventListener('abort', abortFromCaller, { once: true })
-    const timer = spec.timeoutMs === undefined ? undefined : setTimeout(() => {
-      timedOut = true
-      controller.abort(new HelperTimeoutError(spec.label, spec.timeoutMs))
-    }, spec.timeoutMs)
+    const timer =
+      spec.timeoutMs === undefined
+        ? undefined
+        : setTimeout(() => {
+            timedOut = true
+            controller.abort(new HelperTimeoutError(spec.label, spec.timeoutMs))
+          }, spec.timeoutMs)
 
     try {
       activation = await this.ctx.subagents.startActivation({
@@ -61,14 +72,17 @@ export class ChildRuntime {
       })
       let disposePromise
       requestDispose = () => {
-        if (disposePromise === undefined) disposePromise = Promise.resolve().then(() => activation.dispose())
+        if (disposePromise === undefined)
+          disposePromise = Promise.resolve().then(() => activation.dispose())
         return disposePromise
       }
       const cancellation = new Promise((_, reject) => {
         const abort = () => {
           reject(controller.signal.reason ?? abortError())
-          void requestDispose().catch(error => {
-            this.ctx.logger?.warn?.(`study-team: activation cancellation failed (${errorText(error)})`)
+          void requestDispose().catch((error) => {
+            this.ctx.logger?.warn?.(
+              `study-team: activation cancellation failed (${errorText(error)})`,
+            )
           })
         }
         controller.signal.addEventListener('abort', abort, { once: true })
@@ -77,7 +91,13 @@ export class ChildRuntime {
       })
       const resultPromise = Promise.race([activation.result, cancellation])
       this.assertOpen()
-      const record = { activation, controller, parent: spec.parent, childId: activation.childId, requestDispose }
+      const record = {
+        activation,
+        controller,
+        parent: spec.parent,
+        childId: activation.childId,
+        requestDispose,
+      }
       this.activations.set(requestId, record)
       await this.hooks.trackChild?.({
         parent: spec.parent,
@@ -85,30 +105,42 @@ export class ChildRuntime {
         persistent: spec.persistent === true,
       })
       const result = await resultPromise
-      if (result?.stopReason !== 'completed') throw new ChildResultError(spec.label, result, activation.childId)
+      if (result?.stopReason !== 'completed')
+        throw new ChildResultError(spec.label, result, activation.childId)
       const text = spec.preserveText === true ? rawTextOf(result.output) : textOf(result.output)
       if (text.trim().length === 0) {
-        throw new ChildResultError(spec.label, {
-          stopReason: 'error',
-          diagnostic: 'completed without a non-empty text answer',
-          output: result.output,
-        }, activation.childId)
+        throw new ChildResultError(
+          spec.label,
+          {
+            stopReason: 'error',
+            diagnostic: 'completed without a non-empty text answer',
+            output: result.output,
+          },
+          activation.childId,
+        )
       }
       return { text, childId: activation.childId }
     } catch (error) {
       primaryError = error
-      if (timedOut) throw new HelperTimeoutError(spec.label, spec.timeoutMs, { cause: error })
+      if (timedOut)
+        throw new HelperTimeoutError(spec.label, spec.timeoutMs, {
+          cause: error,
+        })
       if (spec.signal?.aborted || this.closed) throw abortError()
       throw error
     } finally {
       if (timer !== undefined) clearTimeout(timer)
       spec.signal?.removeEventListener('abort', abortFromCaller)
-      if (requestDispose?.abortListener) controller.signal.removeEventListener('abort', requestDispose.abortListener)
+      if (requestDispose?.abortListener)
+        controller.signal.removeEventListener('abort', requestDispose.abortListener)
       this.activations.delete(requestId)
       if (activation !== undefined) {
         try {
           await requestDispose()
         } catch (error) {
+          // Runs inside `finally`: a cleanup failure is rethrown only when the
+          // activation itself did not already fail.
+          // biome-ignore lint/correctness/noUnsafeFinally: intentional, see above
           if (primaryError === undefined) throw error
           this.ctx.logger?.warn?.(`study-team: activation cleanup failed (${errorText(error)})`)
         } finally {
@@ -153,7 +185,11 @@ export class ChildRuntime {
         childId: spec.childId,
       })
     }
-    await this.hooks.trackChild?.({ parent: spec.parent, childId: spec.childId, persistent: true })
+    await this.hooks.trackChild?.({
+      parent: spec.parent,
+      childId: spec.childId,
+      persistent: true,
+    })
     const expectedTurn = await this.expectedTurnOf(spec.childId)
     this.assertOpen()
     const requestId = makeId('continuation')
@@ -178,9 +214,14 @@ export class ChildRuntime {
       if (waiter.accepted && !waiter.interrupted) {
         waiter.interrupted = true
         try {
-          this.ctx.subagents.interrupt(spec.childId, { kind: 'ancestor', agent: spec.parent })
+          this.ctx.subagents.interrupt(spec.childId, {
+            kind: 'ancestor',
+            agent: spec.parent,
+          })
         } catch (error) {
-          this.ctx.logger?.warn?.(`study-team: could not interrupt ${spec.childId} (${errorText(error)})`)
+          this.ctx.logger?.warn?.(
+            `study-team: could not interrupt ${spec.childId} (${errorText(error)})`,
+          )
         }
       }
       if (!waiter.settled) this.settle(waiter, abortError())
@@ -207,7 +248,8 @@ export class ChildRuntime {
     } finally {
       spec.signal?.removeEventListener('abort', abort)
       if (this.waiters.get(spec.childId) === waiter) this.waiters.delete(spec.childId)
-      if (this.folds.get(spec.childId)?.turn === waiter.expectedTurn) this.folds.delete(spec.childId)
+      if (this.folds.get(spec.childId)?.turn === waiter.expectedTurn)
+        this.folds.delete(spec.childId)
     }
   }
 
@@ -224,15 +266,25 @@ export class ChildRuntime {
     if (waiter === undefined) return
     // The child may finish its open turn before the steer is admitted, moving
     // this request to a newer turn than the one selected by expectedTurnOf().
-    if (event.type === 'turn/start' && (waiter.expectedTurn === undefined || event.data.turn >= waiter.expectedTurn)) {
+    if (
+      event.type === 'turn/start' &&
+      (waiter.expectedTurn === undefined || event.data.turn >= waiter.expectedTurn)
+    ) {
       waiter.expectedTurn = event.data.turn
       this.folds.set(session.id, { turn: event.data.turn, reply: '' })
       return
     }
     const expectedTurn = waiter.expectedTurn
     if (expectedTurn === undefined) return
-    if (event.type === 'assistant/message' && event.data?.turn === expectedTurn && appended(event)) {
-      const fold = this.folds.get(session.id) ?? { turn: expectedTurn, reply: '' }
+    if (
+      event.type === 'assistant/message' &&
+      event.data?.turn === expectedTurn &&
+      appended(event)
+    ) {
+      const fold = this.folds.get(session.id) ?? {
+        turn: expectedTurn,
+        reply: '',
+      }
       const text = rawTextOf(event.data.message?.content)
       if (text.length > 0) fold.reply = text
       this.folds.set(session.id, fold)
@@ -245,18 +297,29 @@ export class ChildRuntime {
       this.settle(waiter, undefined, { text, childId: waiter.childId })
       return
     }
-    this.settle(waiter, new ChildResultError('executor continuation', {
-      stopReason,
-      diagnostic: stopReason === 'completed' ? 'completed without a non-empty text answer' : undefined,
-      output: text.length > 0 ? [{ type: 'text', text }] : [],
-    }, waiter.childId))
+    this.settle(
+      waiter,
+      new ChildResultError(
+        'executor continuation',
+        {
+          stopReason,
+          diagnostic:
+            stopReason === 'completed' ? 'completed without a non-empty text answer' : undefined,
+          output: text.length > 0 ? [{ type: 'text', text }] : [],
+        },
+        waiter.childId,
+      ),
+    )
   }
 
   async release(childId, parent) {
     const child = this.ctx.agents.get(childId)
     if (child !== undefined && parent !== undefined) {
       try {
-        this.ctx.subagents.interrupt(childId, { kind: 'ancestor', agent: parent })
+        this.ctx.subagents.interrupt(childId, {
+          kind: 'ancestor',
+          agent: parent,
+        })
       } catch {
         // The child may already be idle or leaving the registry.
       }
@@ -276,7 +339,10 @@ export class ChildRuntime {
     for (const waiter of [...this.waiters.values()]) {
       if (waiter.accepted) {
         try {
-          this.ctx.subagents.interrupt(waiter.childId, { kind: 'ancestor', agent: waiter.parent })
+          this.ctx.subagents.interrupt(waiter.childId, {
+            kind: 'ancestor',
+            agent: waiter.parent,
+          })
         } catch {
           // Teardown continues with the remaining children.
         }

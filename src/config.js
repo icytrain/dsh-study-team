@@ -12,11 +12,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   memoryTimeoutMs: 120_000,
 })
 
-const POSITIVE_INTEGER_FIELDS = [
-  'executorPoolSize',
-  'retrievalTimeoutMs',
-  'memoryTimeoutMs',
-]
+const POSITIVE_INTEGER_FIELDS = ['executorPoolSize', 'retrievalTimeoutMs', 'memoryTimeoutMs']
 
 /** Validate the small, dependency-free plugin configuration surface. */
 export function resolveConfig(config = {}) {

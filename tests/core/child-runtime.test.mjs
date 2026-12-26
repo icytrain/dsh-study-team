@@ -5,7 +5,10 @@ import { ChildRuntime } from '../../src/runtime/children.js'
 
 function deferred() {
   let resolve, reject
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
   return { promise, resolve, reject }
 }
 
@@ -27,13 +30,24 @@ test('initial completed result returns text and disposes exactly once', async ()
     subagents: {
       startActivation: async () => ({
         childId: 'child-1',
-        result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'done' }] }),
-        dispose: async () => { disposed += 1 },
+        result: Promise.resolve({
+          stopReason: 'completed',
+          output: [{ type: 'text', text: 'done' }],
+        }),
+        dispose: async () => {
+          disposed += 1
+        },
       }),
     },
   })
   const runtime = new ChildRuntime(ctx)
-  const result = await runtime.run({ label: 'helper', preset: 'study-explorer', prompt: 'x', parent, signal: new AbortController().signal })
+  const result = await runtime.run({
+    label: 'helper',
+    preset: 'study-explorer',
+    prompt: 'x',
+    parent,
+    signal: new AbortController().signal,
+  })
   assert.equal(result.text, 'done')
   assert.equal(disposed, 1)
 })
@@ -45,14 +59,23 @@ function activationContext(output, { stopReason = 'completed' } = {}) {
       startActivation: async () => ({
         childId: 'child-1',
         result: Promise.resolve({ stopReason, output }),
-        dispose: async () => { disposed += 1 },
+        dispose: async () => {
+          disposed += 1
+        },
       }),
     },
   })
   return { ctx, disposed: () => disposed }
 }
 
-const runSpec = extra => ({ label: 'executor', preset: 'study-executor', prompt: 'x', parent, signal: new AbortController().signal, ...extra })
+const runSpec = (extra) => ({
+  label: 'executor',
+  preset: 'study-executor',
+  prompt: 'x',
+  parent,
+  signal: new AbortController().signal,
+  ...extra,
+})
 
 test('preserveText keeps leading/trailing whitespace and code blocks verbatim; default still trims', async () => {
   const text = '\n\n  ## Answer\n\n  ```python\n  print(1)\n  ```\n\n'
@@ -64,7 +87,10 @@ test('preserveText keeps leading/trailing whitespace and code blocks verbatim; d
 })
 
 test('preserveText joins multiple text blocks with the raw line break instead of trimming each', async () => {
-  const h = activationContext([{ type: 'text', text: '\n first\n' }, { type: 'text', text: '\nsecond \n' }])
+  const h = activationContext([
+    { type: 'text', text: '\n first\n' },
+    { type: 'text', text: '\nsecond \n' },
+  ])
   const runtime = new ChildRuntime(h.ctx)
   assert.equal((await runtime.run(runSpec({ preserveText: true }))).text, '\n first\n\n\nsecond \n')
   assert.equal((await runtime.run(runSpec())).text, 'first\n\n\nsecond')
@@ -75,7 +101,10 @@ test('whitespace-only output is rejected with and without preserveText', async (
     const h = activationContext([{ type: 'text', text: ' \n\t ' }])
     await assert.rejects(
       new ChildRuntime(h.ctx).run(runSpec({ preserveText })),
-      error => error.code === 'CHILD_NOT_COMPLETED' && error.stopReason === 'error' && error.childId === 'child-1',
+      (error) =>
+        error.code === 'CHILD_NOT_COMPLETED' &&
+        error.stopReason === 'error' &&
+        error.childId === 'child-1',
     )
     assert.equal(h.disposed(), 1)
   }
@@ -86,15 +115,24 @@ test('non-completed output is not accepted even when text exists', async () => {
     subagents: {
       startActivation: async () => ({
         childId: 'child-1',
-    result: Promise.resolve({ stopReason: 'max-tokens', output: [{ type: 'text', text: 'partial answer' }] }),
+        result: Promise.resolve({
+          stopReason: 'max-tokens',
+          output: [{ type: 'text', text: 'partial answer' }],
+        }),
         dispose: async () => {},
       }),
     },
   })
   const runtime = new ChildRuntime(ctx)
   await assert.rejects(
-    runtime.run({ label: 'executor', preset: 'study-executor', prompt: 'x', parent, signal: new AbortController().signal }),
-    error => error.stopReason === 'max-tokens' && error.code === 'CHILD_NOT_COMPLETED',
+    runtime.run({
+      label: 'executor',
+      preset: 'study-executor',
+      prompt: 'x',
+      parent,
+      signal: new AbortController().signal,
+    }),
+    (error) => error.stopReason === 'max-tokens' && error.code === 'CHILD_NOT_COMPLETED',
   )
 })
 
@@ -108,16 +146,25 @@ test('abort after activation calls dispose and settles the caller', async () => 
         result: result.promise,
         dispose: async () => {
           disposed += 1
-          result.resolve({ stopReason: 'aborted', output: [{ type: 'text', text: 'partial' }] })
+          result.resolve({
+            stopReason: 'aborted',
+            output: [{ type: 'text', text: 'partial' }],
+          })
         },
       }),
     },
   })
   const runtime = new ChildRuntime(ctx)
   const controller = new AbortController()
-  const pending = runtime.run({ label: 'helper', preset: 'study-explorer', prompt: 'x', parent, signal: controller.signal })
+  const pending = runtime.run({
+    label: 'helper',
+    preset: 'study-explorer',
+    prompt: 'x',
+    parent,
+    signal: controller.signal,
+  })
   controller.abort()
-  await assert.rejects(pending, error => error.name === 'AbortError')
+  await assert.rejects(pending, (error) => error.name === 'AbortError')
   assert.equal(disposed, 1)
 })
 
@@ -138,8 +185,15 @@ test('helper timeout has a distinct classification and still disposes once', asy
   })
   const runtime = new ChildRuntime(ctx)
   await assert.rejects(
-    runtime.run({ label: 'helper', preset: 'study-explorer', prompt: 'x', parent, signal: new AbortController().signal, timeoutMs: 5 }),
-    error => error.code === 'HELPER_TIMEOUT' && error.kind === 'timeout',
+    runtime.run({
+      label: 'helper',
+      preset: 'study-explorer',
+      prompt: 'x',
+      parent,
+      signal: new AbortController().signal,
+      timeoutMs: 5,
+    }),
+    (error) => error.code === 'HELPER_TIMEOUT' && error.kind === 'timeout',
   )
   assert.equal(disposed, 1)
 })
@@ -157,64 +211,137 @@ function continuationContext(sendMessage, interrupt, boundary = { lastTurn: 1 })
 
 test('continuation resolves from the matching turn fold', async () => {
   const accepted = deferred()
-  const ctx = continuationContext(async () => { accepted.resolve(); return 'message-1' }, () => {})
+  const ctx = continuationContext(
+    async () => {
+      accepted.resolve()
+      return 'message-1'
+    },
+    () => {},
+  )
   const runtime = new ChildRuntime(ctx)
-  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: new AbortController().signal })
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'next',
+    signal: new AbortController().signal,
+  })
   await accepted.promise
   runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/start', data: { turn: 2 } })
-  runtime.onSessionEvent({ id: 'child-1' }, {
-    type: 'assistant/message', surfaceOp: 'append',
-    data: { turn: 2, message: { content: [{ type: 'text', text: 'continued answer' }] } },
-  })
-  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    {
+      type: 'assistant/message',
+      surfaceOp: 'append',
+      data: {
+        turn: 2,
+        message: { content: [{ type: 'text', text: 'continued answer' }] },
+      },
+    },
+  )
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
+  )
   assert.equal((await pending).text, 'continued answer')
 })
 
-test('continuation joins an already open turn instead of waiting for a new one', { timeout: 1000 }, async () => {
+test('continuation joins an already open turn instead of waiting for a new one', {
+  timeout: 1000,
+}, async () => {
   const accepted = deferred()
   const ctx = continuationContext(
-    async () => { accepted.resolve(); return 'message-1' },
+    async () => {
+      accepted.resolve()
+      return 'message-1'
+    },
     () => {},
     { lastTurn: 1, openTurnStartSeq: 10 },
   )
   const runtime = new ChildRuntime(ctx)
-  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'steer', signal: new AbortController().signal })
-  await accepted.promise
-  runtime.onSessionEvent({ id: 'child-1' }, {
-    type: 'assistant/message', surfaceOp: 'append',
-    data: { turn: 1, message: { content: [{ type: 'text', text: 'answer in the open turn' }] } },
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'steer',
+    signal: new AbortController().signal,
   })
-  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await accepted.promise
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    {
+      type: 'assistant/message',
+      surfaceOp: 'append',
+      data: {
+        turn: 1,
+        message: {
+          content: [{ type: 'text', text: 'answer in the open turn' }],
+        },
+      },
+    },
+  )
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  )
   assert.equal((await pending).text, 'answer in the open turn')
 })
 
-test('continuation accepts a newer turn when admission races the open turn ending', { timeout: 1000 }, async () => {
+test('continuation accepts a newer turn when admission races the open turn ending', {
+  timeout: 1000,
+}, async () => {
   const { runtime, pending } = await pendingContinuation()
   runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/start', data: { turn: 3 } })
-  runtime.onSessionEvent({ id: 'child-1' }, {
-    type: 'assistant/message', surfaceOp: 'append',
-    data: { turn: 3, message: { content: [{ type: 'text', text: 'answer after the race' }] } },
-  })
-  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 3, reason: { kind: 'completed' } } })
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    {
+      type: 'assistant/message',
+      surfaceOp: 'append',
+      data: {
+        turn: 3,
+        message: { content: [{ type: 'text', text: 'answer after the race' }] },
+      },
+    },
+  )
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    { type: 'turn/end', data: { turn: 3, reason: { kind: 'completed' } } },
+  )
   assert.equal((await pending).text, 'answer after the race')
 })
 
 function completeTurn(runtime, text) {
   runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/start', data: { turn: 2 } })
   if (text !== undefined) {
-    runtime.onSessionEvent({ id: 'child-1' }, {
-      type: 'assistant/message', surfaceOp: 'append',
-      data: { turn: 2, message: { content: [{ type: 'text', text }] } },
-    })
+    runtime.onSessionEvent(
+      { id: 'child-1' },
+      {
+        type: 'assistant/message',
+        surfaceOp: 'append',
+        data: { turn: 2, message: { content: [{ type: 'text', text }] } },
+      },
+    )
   }
-  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
+  )
 }
 
 async function pendingContinuation() {
   const accepted = deferred()
-  const ctx = continuationContext(async () => { accepted.resolve(); return 'message-1' }, () => {})
+  const ctx = continuationContext(
+    async () => {
+      accepted.resolve()
+      return 'message-1'
+    },
+    () => {},
+  )
   const runtime = new ChildRuntime(ctx)
-  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: new AbortController().signal })
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'next',
+    signal: new AbortController().signal,
+  })
   await accepted.promise
   return { runtime, pending }
 }
@@ -229,13 +356,18 @@ test('continuation keeps leading and trailing whitespace of the folded reply', a
 test('whitespace-only continuation replies are still rejected at turn end', async () => {
   const blank = await pendingContinuation()
   completeTurn(blank.runtime, ' \n\t ')
-  await assert.rejects(blank.pending, error => error.code === 'CHILD_NOT_COMPLETED' && error.stopReason === 'completed')
+  await assert.rejects(
+    blank.pending,
+    (error) => error.code === 'CHILD_NOT_COMPLETED' && error.stopReason === 'completed',
+  )
 
   const silent = await pendingContinuation()
   completeTurn(silent.runtime)
   await assert.rejects(
     silent.pending,
-    error => error.code === 'CHILD_NOT_COMPLETED' && error.diagnostic === 'completed without a non-empty text answer',
+    (error) =>
+      error.code === 'CHILD_NOT_COMPLETED' &&
+      error.diagnostic === 'completed without a non-empty text answer',
   )
 })
 
@@ -243,15 +375,23 @@ test('accepted continuation abort interrupts the same child and rejects without 
   const accepted = deferred()
   const interruptions = []
   const ctx = continuationContext(
-    async () => { accepted.resolve(); return 'message-1' },
+    async () => {
+      accepted.resolve()
+      return 'message-1'
+    },
     (childId, authority) => interruptions.push({ childId, authority }),
   )
   const runtime = new ChildRuntime(ctx)
   const controller = new AbortController()
-  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: controller.signal })
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'next',
+    signal: controller.signal,
+  })
   await accepted.promise
   controller.abort()
-  await assert.rejects(pending, error => error.name === 'AbortError')
+  await assert.rejects(pending, (error) => error.name === 'AbortError')
   assert.equal(interruptions.length, 1)
   assert.equal(interruptions[0].childId, 'child-1')
   assert.equal(interruptions[0].authority.agent, parent)
@@ -265,24 +405,47 @@ test('runtime unload interrupts an accepted offline continuation without generic
   const ctx = baseContext({
     agents: {
       get: () => undefined,
-      resume: async () => { resumed += 1; return { agent: {}, dispose: async () => { disposed += 1 } } },
+      resume: async () => {
+        resumed += 1
+        return {
+          agent: {},
+          dispose: async () => {
+            disposed += 1
+          },
+        }
+      },
       turnBoundaryOf: () => ({ lastTurn: 1 }),
     },
     subagents: {
-      sendMessage: async () => { accepted.resolve(); return 'message-1' },
-      interrupt: () => { interrupted += 1 },
+      sendMessage: async () => {
+        accepted.resolve()
+        return 'message-1'
+      },
+      interrupt: () => {
+        interrupted += 1
+      },
     },
   })
   const runtime = new ChildRuntime(ctx)
-  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: new AbortController().signal })
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'next',
+    signal: new AbortController().signal,
+  })
   await accepted.promise
   await Promise.resolve()
   await runtime.dispose()
-  await assert.rejects(pending, error => error.name === 'AbortError')
+  await assert.rejects(pending, (error) => error.name === 'AbortError')
   assert.deepEqual([resumed, disposed, interrupted], [0, 0, 1])
   await assert.rejects(
-    runtime.continue({ parent, childId: 'child-1', prompt: 'later', signal: new AbortController().signal }),
-    error => error.code === 'RUNTIME_DISPOSED',
+    runtime.continue({
+      parent,
+      childId: 'child-1',
+      prompt: 'later',
+      signal: new AbortController().signal,
+    }),
+    (error) => error.code === 'RUNTIME_DISPOSED',
   )
 })
 
@@ -292,58 +455,110 @@ test('offline continuation derives the next turn from a read-only session query'
   const ctx = baseContext({
     agents: {
       get: () => undefined,
-      resume: async () => { resumed += 1; throw new Error('generic resume must not be used') },
+      resume: async () => {
+        resumed += 1
+        throw new Error('generic resume must not be used')
+      },
       turnBoundaryOf: () => ({ lastTurn: 1 }),
     },
-    get: key => key === 'sessionQuery' ? {
-      readSession: async () => ({
-        session: { id: 'child-1' },
-        events: [
-          { type: 'turn/start', data: { turn: 1 } },
-          { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
-        ],
-      }),
-    } : undefined,
+    get: (key) =>
+      key === 'sessionQuery'
+        ? {
+            readSession: async () => ({
+              session: { id: 'child-1' },
+              events: [
+                { type: 'turn/start', data: { turn: 1 } },
+                {
+                  type: 'turn/end',
+                  data: { turn: 1, reason: { kind: 'completed' } },
+                },
+              ],
+            }),
+          }
+        : undefined,
     subagents: {
-      sendMessage: async () => { accepted.resolve(); return 'message-1' },
+      sendMessage: async () => {
+        accepted.resolve()
+        return 'message-1'
+      },
       interrupt: () => {},
     },
   })
   const runtime = new ChildRuntime(ctx)
-  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'next', signal: new AbortController().signal })
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'next',
+    signal: new AbortController().signal,
+  })
   await accepted.promise
   runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/start', data: { turn: 2 } })
-  runtime.onSessionEvent({ id: 'child-1' }, {
-    type: 'assistant/message', surfaceOp: 'append',
-    data: { turn: 2, message: { content: [{ type: 'text', text: 'offline continued' }] } },
-  })
-  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    {
+      type: 'assistant/message',
+      surfaceOp: 'append',
+      data: {
+        turn: 2,
+        message: { content: [{ type: 'text', text: 'offline continued' }] },
+      },
+    },
+  )
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
+  )
   assert.equal((await pending).text, 'offline continued')
   assert.equal(resumed, 0)
 })
 
-test('offline continuation derives an unfinished persisted turn', { timeout: 1000 }, async () => {
+test('offline continuation derives an unfinished persisted turn', {
+  timeout: 1000,
+}, async () => {
   const accepted = deferred()
   const ctx = baseContext({
     agents: { get: () => undefined },
-    get: key => key === 'sessionQuery' ? {
-      readSession: async () => ({
-        session: { id: 'child-1' },
-        events: [{ type: 'turn/start', data: { turn: 1 } }],
-      }),
-    } : undefined,
+    get: (key) =>
+      key === 'sessionQuery'
+        ? {
+            readSession: async () => ({
+              session: { id: 'child-1' },
+              events: [{ type: 'turn/start', data: { turn: 1 } }],
+            }),
+          }
+        : undefined,
     subagents: {
-      sendMessage: async () => { accepted.resolve(); return 'message-1' },
+      sendMessage: async () => {
+        accepted.resolve()
+        return 'message-1'
+      },
       interrupt: () => {},
     },
   })
   const runtime = new ChildRuntime(ctx)
-  const pending = runtime.continue({ parent, childId: 'child-1', prompt: 'resume open turn', signal: new AbortController().signal })
-  await accepted.promise
-  runtime.onSessionEvent({ id: 'child-1' }, {
-    type: 'assistant/message', surfaceOp: 'append',
-    data: { turn: 1, message: { content: [{ type: 'text', text: 'offline open-turn answer' }] } },
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'resume open turn',
+    signal: new AbortController().signal,
   })
-  runtime.onSessionEvent({ id: 'child-1' }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await accepted.promise
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    {
+      type: 'assistant/message',
+      surfaceOp: 'append',
+      data: {
+        turn: 1,
+        message: {
+          content: [{ type: 'text', text: 'offline open-turn answer' }],
+        },
+      },
+    },
+  )
+  runtime.onSessionEvent(
+    { id: 'child-1' },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  )
   assert.equal((await pending).text, 'offline open-turn answer')
 })

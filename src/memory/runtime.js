@@ -47,7 +47,7 @@ export class MemoryRuntime {
     const key = workspaceKey(workspace)
     const previous = this.queues.get(key) ?? Promise.resolve()
     const run = previous.catch(() => {}).then(operation)
-    const tail = run.catch(error => {
+    const tail = run.catch((error) => {
       this.ctx.logger?.warn?.(`study-team: memory maintenance failed (${errorText(error)})`)
     })
     this.queues.set(key, tail)
@@ -61,7 +61,10 @@ export class MemoryRuntime {
     if (this.closed || !this.isLead(session)) return
     if (event.type === 'turn/start') {
       const agent = this.ctx.agents.get(session.id)
-      const workspace = agent === undefined ? session.header?.cwd ?? process.cwd() : workingDirectoryOf(this.ctx, agent)
+      const workspace =
+        agent === undefined
+          ? (session.header?.cwd ?? process.cwd())
+          : workingDirectoryOf(this.ctx, agent)
       this.turns.set(session.id, {
         turn: event.data.turn,
         workspace,
@@ -75,7 +78,11 @@ export class MemoryRuntime {
     if (event.type === 'user/message' && appended(event) && event.data?.source?.kind === 'user') {
       const text = textOf(event.data.content)
       if (text.length > 0) {
-        fold.prompts.push({ id: event.data.id ?? null, text, at: typeof event.time === 'number' ? event.time : null })
+        fold.prompts.push({
+          id: event.data.id ?? null,
+          text,
+          at: typeof event.time === 'number' ? event.time : null,
+        })
       }
       return
     }
@@ -88,8 +95,10 @@ export class MemoryRuntime {
     this.turns.delete(session.id)
     const kind = event.data.reason?.kind
     if (kind === 'aborted' || kind === 'interrupted') {
-      void this.persistAborted(session.id, fold).catch(error => {
-        this.ctx.logger?.warn?.(`study-team: could not persist aborted learner message (${errorText(error)})`)
+      void this.persistAborted(session.id, fold).catch((error) => {
+        this.ctx.logger?.warn?.(
+          `study-team: could not persist aborted learner message (${errorText(error)})`,
+        )
       })
       return
     }
@@ -121,8 +130,11 @@ export class MemoryRuntime {
     return this.enqueue(fold.workspace, async () => {
       if (this.closed) return
       await priorOperations
-      const pending = await listPending({ leadSessionId: parent.id, workspace: fold.workspace })
-      const included = pending.filter(entry => {
+      const pending = await listPending({
+        leadSessionId: parent.id,
+        workspace: fold.workspace,
+      })
+      const included = pending.filter((entry) => {
         const turn = Number(entry.turnId)
         return Number.isFinite(turn) ? turn < fold.turn : (entry.at ?? 0) <= Date.now()
       })
@@ -131,7 +143,9 @@ export class MemoryRuntime {
         '',
       ]
       if (included.length > 0) {
-        sections.push('Earlier learner messages from aborted turns (no assistant answer was delivered):')
+        sections.push(
+          'Earlier learner messages from aborted turns (no assistant answer was delivered):',
+        )
         for (const entry of included) sections.push(`- [${entry.id}] ${entry.text}`)
         sections.push('')
       }
@@ -154,7 +168,7 @@ export class MemoryRuntime {
         await settle({
           leadSessionId: parent.id,
           workspace: fold.workspace,
-          ids: included.map(entry => entry.id),
+          ids: included.map((entry) => entry.id),
         })
       }
     })

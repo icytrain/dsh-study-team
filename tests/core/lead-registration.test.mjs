@@ -15,21 +15,23 @@ function fakeContext(workspace) {
   const effects = []
   const sections = []
   const ctx = {
-    tools: { register: definition => tools.set(definition.name, definition) },
+    tools: { register: (definition) => tools.set(definition.name, definition) },
     systemPrompt: {
       getSectionOrder: () => PERSONA_PREFIX_ORDER,
-      section: section => sections.push(section),
+      section: (section) => sections.push(section),
     },
     agents: {
       get: () => undefined,
-      resume: async () => { throw new Error('not needed') },
+      resume: async () => {
+        throw new Error('not needed')
+      },
       turnBoundaryOf: () => ({ lastTurn: 1 }),
     },
     subagents: {},
     logger: { warn: () => {} },
     on: (event, listener, options) => events.push({ event, listener, options }),
     effect: (factory, label) => effects.push({ disposer: factory(), label }),
-    get: key => {
+    get: (key) => {
       if (key === 'workingDirectory') return { get: () => workspace }
       if (key === 'agentPresets') return { presetForSession: () => 'study-lead' }
       if (key === 'fs') return {}
@@ -57,39 +59,57 @@ test('lead registers five tools, delivery/history-reset prepend pre-steps, and c
     assert.equal(sections[0].interpolate, false)
     assert.equal(typeof sections[0].text, 'function')
     assert.equal(sections[0].text(), '')
-    assert.deepEqual([...tools.keys()], [
-      'ask_summarizer', 'ask_explorer', 'ask_executor', 'list_executors', 'close_executor',
-    ])
+    assert.deepEqual(
+      [...tools.keys()],
+      ['ask_summarizer', 'ask_explorer', 'ask_executor', 'list_executors', 'close_executor'],
+    )
     for (const definition of tools.values()) {
       assert.equal(definition.host, 'independent')
       assert.equal(definition.parameters.type, 'object')
       assert.equal(typeof definition.output.render, 'function')
     }
-    const preSteps = events.filter(entry => entry.event === 'agent/pre-step' && entry.options?.prepend === true)
-    assert.ok(preSteps.length >= 2, 'history reset and executor delivery each register a prepend pre-step')
-    assert.ok(preSteps.every(entry => typeof entry.listener === 'function'))
-    assert.ok(events.some(entry => entry.event === 'session/event' && entry.options?.global === true))
-    assert.equal(events.filter(entry => entry.event === 'agent/turn-stopping').length, 1)
-    assert.equal(events.filter(entry => entry.event === 'tools/result').length, 1)
-    assert.equal(events.filter(entry => entry.event === 'session/event').length, 1)
+    const preSteps = events.filter(
+      (entry) => entry.event === 'agent/pre-step' && entry.options?.prepend === true,
+    )
+    assert.ok(
+      preSteps.length >= 2,
+      'history reset and executor delivery each register a prepend pre-step',
+    )
+    assert.ok(preSteps.every((entry) => typeof entry.listener === 'function'))
+    assert.ok(
+      events.some((entry) => entry.event === 'session/event' && entry.options?.global === true),
+    )
+    assert.equal(events.filter((entry) => entry.event === 'agent/turn-stopping').length, 1)
+    assert.equal(events.filter((entry) => entry.event === 'tools/result').length, 1)
+    assert.equal(events.filter((entry) => entry.event === 'session/event').length, 1)
     assert.ok(runtime.historyReset)
     assert.ok(runtime.delivery)
     assert.equal(runtime.delivery.closed, false)
 
     const agent = {
       id: 'lead-1',
-      session: { id: 'lead-1', header: { cwd: workspace }, readEvents: async () => [] },
+      session: {
+        id: 'lead-1',
+        header: { cwd: workspace },
+        readEvents: async () => [],
+      },
     }
     const exec = { agent, signal: new AbortController().signal }
-    assert.match(await tools.get('ask_summarizer').execute({ request: 'anything' }, exec), /没有更早的对话/)
+    assert.match(
+      await tools.get('ask_summarizer').execute({ request: 'anything' }, exec),
+      /没有更早的对话/,
+    )
     assert.match(await tools.get('list_executors').execute({}, exec), /没有活跃的答题线程/)
-    assert.match(await tools.get('close_executor').execute({ executor: 'missing' }, exec), /没有名为/)
+    assert.match(
+      await tools.get('close_executor').execute({ executor: 'missing' }, exec),
+      /没有名为/,
+    )
 
     const askExecutor = tools.get('ask_executor')
     assert.match(askExecutor.description, /delivered verbatim as the final assistant reply/)
     assert.doesNotMatch(askExecutor.description, /JSON|protocol/i)
 
-    await Promise.all(effects.map(effect => effect.disposer()))
+    await Promise.all(effects.map((effect) => effect.disposer()))
   } finally {
     await rm(workspace, { recursive: true, force: true })
   }
@@ -107,17 +127,20 @@ test('retrieval tools join native parallel batches while execution remains exclu
   assert.equal(tools.get('ask_executor').isConcurrencySafe, undefined)
   assert.equal(tools.get('close_executor').isConcurrencySafe, undefined)
 
-  await Promise.all(effects.map(effect => effect.disposer()))
+  await Promise.all(effects.map((effect) => effect.disposer()))
 })
 
 test('delivery pre-step registration waits for the loader to finish', async () => {
   const { ctx, events, effects } = fakeContext(process.cwd())
   const get = ctx.get
   let finishLoader
-  const loaded = new Promise(resolve => { finishLoader = resolve })
-  ctx.get = key => key === 'loader' ? { await: () => loaded } : get(key)
+  const loaded = new Promise((resolve) => {
+    finishLoader = resolve
+  })
+  ctx.get = (key) => (key === 'loader' ? { await: () => loaded } : get(key))
   const runtime = apply(ctx)
-  const preSteps = () => events.filter(entry => entry.event === 'agent/pre-step' && entry.options?.prepend === true)
+  const preSteps = () =>
+    events.filter((entry) => entry.event === 'agent/pre-step' && entry.options?.prepend === true)
 
   assert.equal(preSteps().length, 1)
   assert.equal(runtime.delivery.preStepRegistered, false)
@@ -127,7 +150,7 @@ test('delivery pre-step registration waits for the loader to finish', async () =
   assert.equal(preSteps().length, 2)
   assert.equal(runtime.delivery.preStepRegistered, true)
 
-  await Promise.all(effects.map(effect => effect.disposer()))
+  await Promise.all(effects.map((effect) => effect.disposer()))
 })
 
 test('lead rejects unknown configuration', () => {

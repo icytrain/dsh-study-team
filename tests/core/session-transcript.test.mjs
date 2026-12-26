@@ -1,26 +1,42 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { buildSessionTranscript, renderSessionTranscript } from '../../src/context/session-events.js'
+import {
+  buildSessionTranscript,
+  renderSessionTranscript,
+} from '../../src/context/session-events.js'
 
 function turnStart(turn, time = turn * 100) {
   return { type: 'turn/start', time, data: { turn } }
 }
 function turnEnd(turn, kind = 'completed') {
-  return { type: 'turn/end', time: turn * 100 + 90, data: { turn, reason: { kind } } }
+  return {
+    type: 'turn/end',
+    time: turn * 100 + 90,
+    data: { turn, reason: { kind } },
+  }
 }
 function user(turn, text, kind = 'user') {
   return {
-    type: 'user/message', time: turn * 100 + 1, surfaceOp: 'append',
+    type: 'user/message',
+    time: turn * 100 + 1,
+    surfaceOp: 'append',
     data: { role: 'user', content: [{ type: 'text', text }], source: { kind } },
   }
 }
 function assistant(turn, step, text, extra = {}) {
   return {
-    type: 'assistant/message', time: turn * 100 + step + 1, surfaceOp: 'append',
+    type: 'assistant/message',
+    time: turn * 100 + step + 1,
+    surfaceOp: 'append',
     data: {
-      turn, step,
-      message: { role: 'assistant', content: [{ type: 'text', text }], source: { kind: 'model' } },
+      turn,
+      step,
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text }],
+        source: { kind: 'model' },
+      },
       stream: [],
       ...extra,
     },
@@ -29,21 +45,34 @@ function assistant(turn, step, text, extra = {}) {
 
 test('real DSH events preserve user/final turns and exclude the open turn', () => {
   const events = [
-    turnStart(1), user(1, '真实问题'),
+    turnStart(1),
+    user(1, '真实问题'),
     assistant(1, 1, '中间文本'),
     { type: 'tool/result', time: 103, data: { turn: 1, step: 1, message: {} } },
-    assistant(1, 2, '最终回复'), turnEnd(1),
-    turnStart(2), user(2, '当前问题'), assistant(2, 1, '当前部分回复'),
+    assistant(1, 2, '最终回复'),
+    turnEnd(1),
+    turnStart(2),
+    user(2, '当前问题'),
+    assistant(2, 1, '当前部分回复'),
   ]
   const transcript = buildSessionTranscript(events, { currentTurn: 2 })
-  assert.deepEqual(transcript.turns, [{
-    id: 1, status: 'completed', userMessages: ['真实问题'], finalReply: '最终回复', at: 100,
-  }])
+  assert.deepEqual(transcript.turns, [
+    {
+      id: 1,
+      status: 'completed',
+      userMessages: ['真实问题'],
+      finalReply: '最终回复',
+      at: 100,
+    },
+  ])
 })
 
 test('real aborted turns keep only the learner message', () => {
   const text = renderSessionTranscript([
-    turnStart(1), user(1, '不要继续'), assistant(1, 1, '未交付部分'), turnEnd(1, 'aborted'),
+    turnStart(1),
+    user(1, '不要继续'),
+    assistant(1, 1, '未交付部分'),
+    turnEnd(1, 'aborted'),
   ])
   assert.match(text, /不要继续/)
   assert.doesNotMatch(text, /未交付部分/)
@@ -54,8 +83,12 @@ test('synthetic sources and replacement events are excluded while originals surv
   const replacement = assistant(1, 3, 'compaction summary')
   replacement.surfaceOp = { op: 'replace', startSeq: 1, endSeq: 5 }
   const events = [
-    turnStart(1), user(1, '原始问题'), user(1, '系统注入', 'system-reminder'),
-    assistant(1, 1, '原始最终回复'), turnEnd(1), replacement,
+    turnStart(1),
+    user(1, '原始问题'),
+    user(1, '系统注入', 'system-reminder'),
+    assistant(1, 1, '原始最终回复'),
+    turnEnd(1),
+    replacement,
     { type: 'compaction/summary', time: 110, data: { summary: '摘要' } },
   ]
   const transcript = buildSessionTranscript(events)

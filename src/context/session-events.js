@@ -14,7 +14,11 @@ export function normalizeSessionEvents(events) {
     switch (event.type) {
       case 'turn/start':
         currentTurn = data.turn
-        normalized.push({ type: 'turn/start', turnId: data.turn, at: event.time })
+        normalized.push({
+          type: 'turn/start',
+          turnId: data.turn,
+          at: event.time,
+        })
         continue
       case 'turn/end':
         normalized.push({
@@ -46,7 +50,11 @@ export function normalizeSessionEvents(events) {
       case 'compaction/summary':
       case 'compaction/start':
       case 'compaction/end':
-        normalized.push({ type: 'compaction/summary', synthetic: true, at: event.time })
+        normalized.push({
+          type: 'compaction/summary',
+          synthetic: true,
+          at: event.time,
+        })
         continue
       default:
         normalized.push({ type: event.type, synthetic: true, at: event.time })
@@ -56,7 +64,9 @@ export function normalizeSessionEvents(events) {
 }
 
 export function buildSessionTranscript(events, { currentTurn = undefined } = {}) {
-  return buildTranscript(normalizeSessionEvents(events), { currentTurnId: currentTurn })
+  return buildTranscript(normalizeSessionEvents(events), {
+    currentTurnId: currentTurn,
+  })
 }
 
 export function renderSessionTranscript(events, options = {}) {

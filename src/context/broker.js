@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { LABELS, PRESETS, DEFAULT_SEARCH_ROOTS } from '../config.js'
+import { DEFAULT_SEARCH_ROOTS, LABELS, PRESETS } from '../config.js'
 import { formatRootFailures, resolveSearchRoots, workingDirectoryOf } from '../runtime/utils.js'
 import { renderSessionTranscript } from './session-events.js'
 
@@ -18,9 +18,12 @@ export class ContextBroker {
     const memory = path.resolve(base, 'memory')
     const contains = (root, candidate) => {
       const step = path.relative(root, candidate)
-      return step === '' || (step !== '..' && !step.startsWith(`..${path.sep}`) && !path.isAbsolute(step))
+      return (
+        step === '' ||
+        (step !== '..' && !step.startsWith(`..${path.sep}`) && !path.isAbsolute(step))
+      )
     }
-    return requested.some(item => {
+    return requested.some((item) => {
       const candidate = path.resolve(base, String(item))
       return contains(memory, candidate) || contains(candidate, memory)
     })
@@ -76,8 +79,8 @@ export class ContextBroker {
       '',
       `Workspace: ${resolved.base}`,
       'Read and search ONLY inside these directories:',
-      ...resolved.existing.map(root => `- ${root}`),
-      ...failures.length > 0 ? ['', ...failures] : [],
+      ...resolved.existing.map((root) => `- ${root}`),
+      ...(failures.length > 0 ? ['', ...failures] : []),
       '',
       'Never widen the search to a parent, another drive, the user home, or an unlisted directory.',
       'Return relevant excerpts with full internal file paths and page/slide anchors. Do not answer the question.',

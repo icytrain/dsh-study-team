@@ -7,11 +7,18 @@ import { test } from 'node:test'
 import { resolveConfig } from '../../src/config.js'
 import { ExecutorRuntime } from '../../src/executors/runtime.js'
 
-const defaultSource = { kind: 'model', provider: 'provider-a', model: 'model-a' }
+const defaultSource = {
+  kind: 'model',
+  provider: 'provider-a',
+  model: 'model-a',
+}
 const appended = (text, source = defaultSource, extra = {}) => ({
   type: 'assistant/message',
   surfaceOp: 'append',
-  data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text }], source } },
+  data: {
+    turn: 1,
+    message: { role: 'assistant', content: [{ type: 'text', text }], source },
+  },
   ...extra,
 })
 
@@ -41,7 +48,7 @@ async function harness(t, options = {}) {
   const continuations = [...(options.continuations ?? [])]
   const calls = { runs: [], continuations: [], releases: [] }
   const sessions = new Map()
-  const eventsOf = next => {
+  const eventsOf = (next) => {
     if (next !== null && typeof next === 'object' && 'events' in next) return next.events
     return [appended(typeof next === 'string' ? next : next.text)]
   }
@@ -50,7 +57,7 @@ async function harness(t, options = {}) {
     session: { header: { cwd: workspace, agentPreset: 'study-executor' } },
   }
   const children = {
-    run: async spec => {
+    run: async (spec) => {
       calls.runs.push(spec)
       const next = runs.length > 0 ? runs.shift() : 'default'
       if (next instanceof Error) throw next
@@ -58,29 +65,40 @@ async function harness(t, options = {}) {
       sessions.set(childId, eventsOf(next))
       return { childId, text: typeof next === 'string' ? next : next.text }
     },
-    continue: async spec => {
+    continue: async (spec) => {
       calls.continuations.push(spec)
       const next = continuations.length > 0 ? continuations.shift() : 'continued'
       if (next instanceof Error) throw next
       sessions.set(spec.childId, eventsOf(next))
-      return { childId: spec.childId, text: typeof next === 'string' ? next : next.text }
+      return {
+        childId: spec.childId,
+        text: typeof next === 'string' ? next : next.text,
+      }
     },
-    ensureLive: async childId => ({ ...child, id: childId }),
-    release: async childId => { calls.releases.push(childId) },
+    ensureLive: async (childId) => ({ ...child, id: childId }),
+    release: async (childId) => {
+      calls.releases.push(childId)
+    },
   }
   const ctx = {
-    get: key => key === 'workingDirectory' ? { get: () => workspace } : undefined,
+    get: (key) => (key === 'workingDirectory' ? { get: () => workspace } : undefined),
     agents: { get: () => undefined },
     sessionQuery: {
-      readSession: async childId => ({
+      readSession: async (childId) => ({
         session: { cwd: workspace, agentPreset: 'study-executor' },
         events: [...(sessions.get(childId) ?? [appended('default')])],
       }),
     },
     subagents: {
-      listDescendants: async () => (options.descendants ?? [
-        { kind: 'child', id: 'child-1', mode: 'continuable', label: 'study answer v2: integrals' },
-      ]),
+      listDescendants: async () =>
+        options.descendants ?? [
+          {
+            kind: 'child',
+            id: 'child-1',
+            mode: 'continuable',
+            label: 'study answer v2: integrals',
+          },
+        ],
     },
     logger: { warn: () => {} },
   }
@@ -89,17 +107,25 @@ async function harness(t, options = {}) {
     children,
     config: resolveConfig({ executorPoolSize: options.poolSize ?? 8 }),
   })
-  const agent = { id: 'lead-1', session: { id: 'lead-1', header: { cwd: workspace } } }
+  const agent = {
+    id: 'lead-1',
+    session: { id: 'lead-1', header: { cwd: workspace } },
+  }
   return { runtime, agent, workspace, calls, sessions }
 }
 
-const ask = (h, brief = 'brief') => h.runtime.ask(h.agent, { executor: 'integrals', brief }, new AbortController().signal)
+const ask = (h, brief = 'brief') =>
+  h.runtime.ask(h.agent, { executor: 'integrals', brief }, new AbortController().signal)
 
-test('initial answer creates one persistent generation and returns text with its real model source', async t => {
+test('initial answer creates one persistent generation and returns text with its real model source', async (t) => {
   const h = await harness(t, { runs: [markdown] })
   const result = await ask(h, '解释积分')
   assert.equal(result.text, markdown)
-  assert.deepEqual(result.source, { kind: 'model', provider: 'provider-a', model: 'model-a' })
+  assert.deepEqual(result.source, {
+    kind: 'model',
+    provider: 'provider-a',
+    model: 'model-a',
+  })
   assert.equal(result.route, 'new')
   assert.equal(result.entry.generation, 1)
   assert.match(h.calls.runs[0].prompt, /Your scratch directory:/)
@@ -109,7 +135,7 @@ test('initial answer creates one persistent generation and returns text with its
   assert.equal((await h.runtime.list(h.agent)).length, 1)
 })
 
-test('plain Markdown with code blocks is delivered byte-for-byte without any continuation round', async t => {
+test('plain Markdown with code blocks is delivered byte-for-byte without any continuation round', async (t) => {
   const text = `\n\n${markdown}  \n\n`
   const h = await harness(t, { runs: [text] })
   const result = await ask(h)
@@ -118,8 +144,10 @@ test('plain Markdown with code blocks is delivered byte-for-byte without any con
   assert.equal(h.calls.continuations.length, 0)
 })
 
-test('text shaped like the old protocol envelope or a bare JSON value is returned as-is', async t => {
-  const bare = ['{', '  "kind": "context_request",', '  "requests": [{"id": "req-1"}]', '}'].join('\n')
+test('text shaped like the old protocol envelope or a bare JSON value is returned as-is', async (t) => {
+  const bare = ['{', '  "kind": "context_request",', '  "requests": [{"id": "req-1"}]', '}'].join(
+    '\n',
+  )
   for (const text of [
     JSON.stringify({ version: 1, kind: 'answer', answer: 'wrapped' }),
     bare,
@@ -132,41 +160,74 @@ test('text shaped like the old protocol envelope or a bare JSON value is returne
   }
 })
 
-test('source is the last appended non-empty assistant message that carries model metadata', async t => {
-  const older = { kind: 'model', provider: 'older-provider', model: 'older-model' }
-  const latest = { kind: 'model', provider: 'latest-provider', model: 'latest-model' }
+test('source is the last appended non-empty assistant message that carries model metadata', async (t) => {
+  const older = {
+    kind: 'model',
+    provider: 'older-provider',
+    model: 'older-model',
+  }
+  const latest = {
+    kind: 'model',
+    provider: 'latest-provider',
+    model: 'latest-model',
+  }
   const toolOnly = {
-    type: 'assistant/message', surfaceOp: 'append',
-    data: { turn: 1, message: { role: 'assistant', content: [{ type: 'tool-call' }] } },
+    type: 'assistant/message',
+    surfaceOp: 'append',
+    data: {
+      turn: 1,
+      message: { role: 'assistant', content: [{ type: 'tool-call' }] },
+    },
   }
   const h = await harness(t, {
-    runs: [{
-      text: 'answer',
-      events: [
-        appended('older answer', older),
-        appended('   \n', latest),
-        appended('replaced surface', latest, { surfaceOp: 'replace' }),
-        appended('tool metadata only', { kind: 'tool', name: 'read' }),
-        appended('model metadata without a model id', { kind: 'model', provider: 'p' }),
-        toolOnly,
-        appended('final answer', latest),
-      ],
-    }],
+    runs: [
+      {
+        text: 'answer',
+        events: [
+          appended('older answer', older),
+          appended('   \n', latest),
+          appended('replaced surface', latest, { surfaceOp: 'replace' }),
+          appended('tool metadata only', { kind: 'tool', name: 'read' }),
+          appended('model metadata without a model id', {
+            kind: 'model',
+            provider: 'p',
+          }),
+          toolOnly,
+          appended('final answer', latest),
+        ],
+      },
+    ],
   })
   const result = await ask(h)
-  assert.deepEqual(result.source, { kind: 'model', provider: 'latest-provider', model: 'latest-model' })
+  assert.deepEqual(result.source, {
+    kind: 'model',
+    provider: 'latest-provider',
+    model: 'latest-model',
+  })
 
   const onlyEmptyTail = await harness(t, {
-    runs: [{ text: 'answer', events: [appended('older answer', older), appended('', latest)] }],
+    runs: [
+      {
+        text: 'answer',
+        events: [appended('older answer', older), appended('', latest)],
+      },
+    ],
   })
   const fallback = await ask(onlyEmptyTail)
-  assert.deepEqual(fallback.source, { kind: 'model', provider: 'older-provider', model: 'older-model' })
+  assert.deepEqual(fallback.source, {
+    kind: 'model',
+    provider: 'older-provider',
+    model: 'older-model',
+  })
 })
 
-test('an existing generation continues after cwd/preset/catalog validation', async t => {
+test('an existing generation continues after cwd/preset/catalog validation', async (t) => {
   const text = `\n${markdown}\n`
   const source = { kind: 'model', provider: 'p2', model: 'm2' }
-  const h = await harness(t, { runs: ['first'], continuations: [{ text, events: [appended(text, source)] }] })
+  const h = await harness(t, {
+    runs: ['first'],
+    continuations: [{ text, events: [appended(text, source)] }],
+  })
   await ask(h, 'first')
   const result = await ask(h, 'second')
   assert.equal(result.text, text)
@@ -177,42 +238,55 @@ test('an existing generation continues after cwd/preset/catalog validation', asy
   assert.equal(h.calls.continuations[0].childId, 'child-1')
   assert.equal(h.calls.continuations[0].preserveText, undefined)
   assert.ok(h.calls.continuations[0].prompt.includes(result.entry.scratchDir))
-  assert.ok(h.calls.continuations[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')))
+  assert.ok(
+    h.calls.continuations[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')),
+  )
 })
 
-test('blank answers fail with EXECUTOR_EMPTY_ANSWER on both routes and keep the thread', async t => {
+test('blank answers fail with EXECUTOR_EMPTY_ANSWER on both routes and keep the thread', async (t) => {
   const initial = await harness(t, { runs: [' \n\t '] })
-  await assert.rejects(ask(initial), error => error.code === 'EXECUTOR_EMPTY_ANSWER' && error.childId === 'child-1')
+  await assert.rejects(
+    ask(initial),
+    (error) => error.code === 'EXECUTOR_EMPTY_ANSWER' && error.childId === 'child-1',
+  )
   assert.equal(initial.calls.continuations.length, 0)
 
-  const continued = await harness(t, { runs: ['first'], continuations: ['\n  \n'] })
+  const continued = await harness(t, {
+    runs: ['first'],
+    continuations: ['\n  \n'],
+  })
   await ask(continued, 'first')
-  await assert.rejects(ask(continued, 'second'), error => error.code === 'EXECUTOR_EMPTY_ANSWER')
+  await assert.rejects(ask(continued, 'second'), (error) => error.code === 'EXECUTOR_EMPTY_ANSWER')
   assert.equal(continued.calls.runs.length, 1)
   assert.equal((await continued.runtime.list(continued.agent)).length, 1)
 })
 
-test('an answer without identifiable model source metadata fails with EXECUTOR_SOURCE_MISSING', async t => {
+test('an answer without identifiable model source metadata fails with EXECUTOR_SOURCE_MISSING', async (t) => {
   const noEvents = await harness(t, { runs: [{ text: 'answer', events: [] }] })
-  await assert.rejects(ask(noEvents), error => error.code === 'EXECUTOR_SOURCE_MISSING' && error.childId === 'child-1')
+  await assert.rejects(
+    ask(noEvents),
+    (error) => error.code === 'EXECUTOR_SOURCE_MISSING' && error.childId === 'child-1',
+  )
 
   const unattributed = await harness(t, {
-    runs: [{
-      text: 'answer',
-      events: [
-        appended('no source at all', null),
-        appended('provider only', { kind: 'model', provider: 'p' }),
-      ],
-    }],
+    runs: [
+      {
+        text: 'answer',
+        events: [
+          appended('no source at all', null),
+          appended('provider only', { kind: 'model', provider: 'p' }),
+        ],
+      },
+    ],
   })
-  await assert.rejects(ask(unattributed), error => error.code === 'EXECUTOR_SOURCE_MISSING')
+  await assert.rejects(ask(unattributed), (error) => error.code === 'EXECUTOR_SOURCE_MISSING')
 })
 
-test('cold recovery failure removes active routing and a later explicit call creates generation two', async t => {
+test('cold recovery failure removes active routing and a later explicit call creates generation two', async (t) => {
   const h = await harness(t, { runs: ['first', 'replacement'] })
   await ask(h, 'first')
   h.runtime.ctx.subagents.listDescendants = async () => []
-  await assert.rejects(ask(h, 'again'), error => error.code === 'EXECUTOR_UNAVAILABLE')
+  await assert.rejects(ask(h, 'again'), (error) => error.code === 'EXECUTOR_UNAVAILABLE')
   assert.equal((await h.runtime.list(h.agent)).length, 0)
   const replacement = await ask(h, 'new')
   assert.equal(replacement.entry.generation, 2)
@@ -220,32 +294,42 @@ test('cold recovery failure removes active routing and a later explicit call cre
   assert.equal(replacement.route, 'new-generation')
 })
 
-test('a missing persisted child session marks the generation unavailable before rebuilding', async t => {
+test('a missing persisted child session marks the generation unavailable before rebuilding', async (t) => {
   const h = await harness(t, { runs: ['first', 'replacement'] })
   await ask(h, 'first')
-  h.runtime.ctx.sessionQuery.readSession = async childId => {
+  h.runtime.ctx.sessionQuery.readSession = async (childId) => {
     if (childId !== 'child-1') {
-      return { session: { cwd: h.workspace, agentPreset: 'study-executor' }, events: [...h.sessions.get(childId)] }
+      return {
+        session: { cwd: h.workspace, agentPreset: 'study-executor' },
+        events: [...h.sessions.get(childId)],
+      }
     }
     const error = new Error('missing child session')
     error.code = 'SESSION_QUERY_SESSION_NOT_FOUND'
     throw error
   }
-  await assert.rejects(ask(h, 'again'), error => error.code === 'EXECUTOR_UNAVAILABLE')
+  await assert.rejects(ask(h, 'again'), (error) => error.code === 'EXECUTOR_UNAVAILABLE')
   assert.equal((await h.runtime.list(h.agent)).length, 0)
   const replacement = await ask(h, 'new')
   assert.equal(replacement.entry.generation, 2)
   assert.equal(replacement.reason, 'unavailable')
 })
 
-test('pool limit releases the LRU child and explicit close creates a later generation', async t => {
+test('pool limit releases the LRU child and explicit close creates a later generation', async (t) => {
   const h = await harness(t, { poolSize: 1, runs: ['one', 'two', 'three'] })
   await ask(h, 'one')
   await h.runtime.ask(h.agent, { executor: 'odes', brief: 'two' }, new AbortController().signal)
   assert.deepEqual(h.calls.releases, ['child-1'])
-  assert.deepEqual((await h.runtime.list(h.agent)).map(entry => entry.thread), ['odes'])
-  assert.equal(await h.runtime.close(h.agent, 'odes').then(result => result.closed), true)
-  const third = await h.runtime.ask(h.agent, { executor: 'odes', brief: 'three' }, new AbortController().signal)
+  assert.deepEqual(
+    (await h.runtime.list(h.agent)).map((entry) => entry.thread),
+    ['odes'],
+  )
+  assert.equal(await h.runtime.close(h.agent, 'odes').then((result) => result.closed), true)
+  const third = await h.runtime.ask(
+    h.agent,
+    { executor: 'odes', brief: 'three' },
+    new AbortController().signal,
+  )
   assert.equal(third.entry.generation, 2)
   assert.equal(third.reason, 'retired')
 })

@@ -7,8 +7,8 @@ export function textOf(blocks) {
 export function rawTextOf(blocks) {
   if (!Array.isArray(blocks)) return ''
   return blocks
-    .filter(block => block?.type === 'text' && typeof block.text === 'string')
-    .map(block => block.text)
+    .filter((block) => block?.type === 'text' && typeof block.text === 'string')
+    .map((block) => block.text)
     .join('\n')
 }
 
@@ -34,7 +34,9 @@ export function throwIfAborted(signal) {
 }
 
 export function makeId(prefix) {
-  const random = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  const random =
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
   return `${prefix}-${random}`
 }
 
@@ -108,13 +110,21 @@ export async function resolveSearchRoots(ctx, agent, requested, signal) {
       const info = await fs.stat(target, signal)
       if (info === undefined) result.missing.push(absolute)
       else if (info.type !== 'directory') {
-        result.errors.push({ path: absolute, code: 'NOT_DIRECTORY', message: 'Not a directory' })
+        result.errors.push({
+          path: absolute,
+          code: 'NOT_DIRECTORY',
+          message: 'Not a directory',
+        })
       } else {
         result.existing.push(fs.processPath(target))
       }
     } catch (error) {
       if (signal?.aborted) throw error
-      result.errors.push({ path: absolute, code: errorCode(error), message: errorText(error) })
+      result.errors.push({
+        path: absolute,
+        code: errorCode(error),
+        message: errorText(error),
+      })
     }
   }
   result.existing = [...new Set(result.existing)]
@@ -124,7 +134,8 @@ export async function resolveSearchRoots(ctx, agent, requested, signal) {
 export function formatRootFailures(resolved) {
   const lines = []
   if (resolved.missing.length > 0) lines.push(`Missing directories: ${resolved.missing.join(', ')}`)
-  if (resolved.outside.length > 0) lines.push(`Outside the workspace: ${resolved.outside.join(', ')}`)
+  if (resolved.outside.length > 0)
+    lines.push(`Outside the workspace: ${resolved.outside.join(', ')}`)
   if (resolved.errors.length > 0) {
     lines.push('Unreadable or invalid directories:')
     for (const item of resolved.errors) {

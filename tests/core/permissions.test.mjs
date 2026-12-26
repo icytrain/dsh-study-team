@@ -19,7 +19,10 @@ function session(id) {
 function fixture() {
   const listeners = new Map()
   const registrations = []
-  const policy = { mode: 'workspace-write', additionalWritableRoots: ['C:\\extra'] }
+  const policy = {
+    mode: 'workspace-write',
+    additionalWritableRoots: ['C:\\extra'],
+  }
   const grants = new Map()
   const ctx = {
     on: (event, callback, options) => {
@@ -29,7 +32,8 @@ function fixture() {
     agents: { get: () => undefined },
     sandboxPolicy: {
       resolve: () => ({ ...policy }),
-      overrideOf: target => [...target.events].reverse().find(event => event.type === 'sandbox/mode')?.data.mode,
+      overrideOf: (target) =>
+        [...target.events].reverse().find((event) => event.type === 'sandbox/mode')?.data.mode,
       registerWritableRoot: (target, root) => {
         const key = `${target.id}:${root}`
         grants.set(key, true)
@@ -37,7 +41,8 @@ function fixture() {
       },
     },
     approval: {
-      overrideOf: target => [...target.events].reverse().find(event => event.type === 'approval/policy')?.data.policy,
+      overrideOf: (target) =>
+        [...target.events].reverse().find((event) => event.type === 'approval/policy')?.data.policy,
     },
     logger: { warn: () => {} },
   }
@@ -48,14 +53,13 @@ test('agent lifecycle listeners cross independent agent scopes', () => {
   const h = fixture()
   const reconciler = new PermissionReconciler(h.ctx)
   assert.ok(reconciler)
-  assert.deepEqual(
-    h.registrations.find(entry => entry.event === 'agent/created')?.options,
-    { prepend: true, global: true },
-  )
-  assert.deepEqual(
-    h.registrations.find(entry => entry.event === 'agent/disposed')?.options,
-    { global: true },
-  )
+  assert.deepEqual(h.registrations.find((entry) => entry.event === 'agent/created')?.options, {
+    prepend: true,
+    global: true,
+  })
+  assert.deepEqual(h.registrations.find((entry) => entry.event === 'agent/disposed')?.options, {
+    global: true,
+  })
 })
 
 test('track and hot downgrade update sandbox, preserve never, and reconcile extra roots', async () => {
@@ -63,17 +67,20 @@ test('track and hot downgrade update sandbox, preserve never, and reconcile extr
   const reconciler = new PermissionReconciler(h.ctx)
   const parent = { id: 'lead', session: session('lead') }
   const child = { id: 'child', session: session('child') }
-  h.ctx.agents.get = id => id === 'child' ? child : parent
+  h.ctx.agents.get = (id) => (id === 'child' ? child : parent)
   await reconciler.trackChild({ parent, childId: child.id })
   assert.equal(h.ctx.sandboxPolicy.overrideOf(child.session), 'workspace-write')
   assert.equal(h.ctx.approval.overrideOf(child.session), 'never')
   assert.equal(h.grants.get('child:C:\\extra'), true)
 
   h.policy.mode = 'read-only'
-  reconciler.onSessionEvent(parent.session, { type: 'sandbox/mode', data: { mode: 'read-only' } })
+  reconciler.onSessionEvent(parent.session, {
+    type: 'sandbox/mode',
+    data: { mode: 'read-only' },
+  })
   await Promise.resolve()
   assert.equal(h.ctx.sandboxPolicy.overrideOf(child.session), 'read-only')
-  assert.equal(child.session.events.filter(event => event.type === 'approval/policy').length, 1)
+  assert.equal(child.session.events.filter((event) => event.type === 'approval/policy').length, 1)
   await reconciler.dispose()
   assert.equal(h.grants.has('child:C:\\extra'), false)
 })
@@ -92,7 +99,10 @@ test('agent-created reconciles a stale cold-resumed child before new input', asy
   await h.listeners.get('agent/created')({ agent: child })
   assert.equal(h.ctx.sandboxPolicy.overrideOf(child.session), 'danger-full-access')
   assert.equal(h.ctx.approval.overrideOf(child.session), 'never')
-  assert.equal(child.session.events.some(event => event.type === 'permission/preset'), false)
+  assert.equal(
+    child.session.events.some((event) => event.type === 'permission/preset'),
+    false,
+  )
   await reconciler.dispose()
 })
 

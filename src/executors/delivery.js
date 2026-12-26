@@ -21,8 +21,11 @@ export class ExecutorDelivery {
       const agent = exec.agent
       if (agent === undefined || exec.name !== 'ask_executor') return
       for (const record of this.records.values()) {
-        if (record.agent.id === agent.id && record.callId === exec.callId
-          && (result.isError || result.concludesTurn !== true)) {
+        if (
+          record.agent.id === agent.id &&
+          record.callId === exec.callId &&
+          (result.isError || result.concludesTurn !== true)
+        ) {
           this.records.delete(recordKey(record.agent.id, record.turn))
         }
       }
@@ -34,21 +37,32 @@ export class ExecutorDelivery {
     this.preStepRegistered = true
     // Next-step input skips turn-stopping. Close through a model-less step here;
     // defer real learner steering, but never requeue helper/runtime notifications.
-    ctx.on('agent/pre-step', async ({ agent, turn, signal }, next) => {
-      const decision = await next()
-      if (signal.aborted || decision.kind !== 'enter' || !this.hasDelivery(agent, turn)) return decision
-      await this.finalize(agent, turn)
-      for (const message of decision.messages) {
-        if (message.source.kind === 'user') agent.followup(message)
-      }
-      return { ...decision, messages: [] }
-    }, { prepend: true })
+    ctx.on(
+      'agent/pre-step',
+      async ({ agent, turn, signal }, next) => {
+        const decision = await next()
+        if (signal.aborted || decision.kind !== 'enter' || !this.hasDelivery(agent, turn))
+          return decision
+        await this.finalize(agent, turn)
+        for (const message of decision.messages) {
+          if (message.source.kind === 'user') agent.followup(message)
+        }
+        return { ...decision, messages: [] }
+      },
+      { prepend: true },
+    )
   }
 
   async schedule(exec, result) {
-    if (this.closed) throw new StudyTeamError('study-team executor delivery is disposed', { code: 'RUNTIME_DISPOSED' })
+    if (this.closed)
+      throw new StudyTeamError('study-team executor delivery is disposed', {
+        code: 'RUNTIME_DISPOSED',
+      })
     const agent = exec.agent
-    if (agent === undefined) throw new StudyTeamError('executor delivery needs a calling lead agent', { code: 'MISSING_LEAD' })
+    if (agent === undefined)
+      throw new StudyTeamError('executor delivery needs a calling lead agent', {
+        code: 'MISSING_LEAD',
+      })
     throwIfAborted(exec.signal)
     const events = await agent.session.readEvents()
     throwIfAborted(exec.signal)
@@ -61,7 +75,9 @@ export class ExecutorDelivery {
       }
     }
     if (call === undefined) {
-      throw new StudyTeamError('could not locate the ask_executor call in the lead Session', { code: 'EXECUTOR_CALL_NOT_FOUND' })
+      throw new StudyTeamError('could not locate the ask_executor call in the lead Session', {
+        code: 'EXECUTOR_CALL_NOT_FOUND',
+      })
     }
     const { turn, step } = call.data
     const key = recordKey(agent.id, turn)
@@ -73,7 +89,9 @@ export class ExecutorDelivery {
     }
     const source = result.source
     if (source?.kind !== 'model' || !source.provider || !source.model) {
-      throw new StudyTeamError('executor answer is missing model source metadata', { code: 'EXECUTOR_SOURCE_MISSING' })
+      throw new StudyTeamError('executor answer is missing model source metadata', {
+        code: 'EXECUTOR_SOURCE_MISSING',
+      })
     }
     this.records.set(key, {
       agent,
@@ -97,23 +115,32 @@ export class ExecutorDelivery {
     if (this.closed) return
     const key = recordKey(agent.id, turn)
     const record = this.records.get(key)
-    if (record === undefined || record.status !== 'pending' || record.agent.session !== agent.session) return
+    if (
+      record === undefined ||
+      record.status !== 'pending' ||
+      record.agent.session !== agent.session
+    )
+      return
     record.status = 'finalizing'
     try {
       const step = record.step + 1
       agent.session.append([
         ['step/start', { turn: record.turn, step }],
-        ['assistant/message', {
-          turn: record.turn,
-          step,
-          message: {
-            id: makeId('study-executor-final'),
-            role: 'assistant',
-            content: [{ type: 'text', text: record.text }],
-            source: record.source,
+        [
+          'assistant/message',
+          {
+            turn: record.turn,
+            step,
+            message: {
+              id: makeId('study-executor-final'),
+              role: 'assistant',
+              content: [{ type: 'text', text: record.text }],
+              source: record.source,
+            },
+            stream: [],
           },
-          stream: [],
-        }, { surfaceOp: 'append' }],
+          { surfaceOp: 'append' },
+        ],
         ['step/end', { turn: record.turn, step }],
       ])
       record.status = 'delivered'
@@ -125,7 +152,11 @@ export class ExecutorDelivery {
 
   hasDelivery(agent, turn) {
     const record = this.records.get(recordKey(agent.id, turn))
-    return record !== undefined && ['pending', 'delivered'].includes(record.status) && record.agent.session === agent.session
+    return (
+      record !== undefined &&
+      ['pending', 'delivered'].includes(record.status) &&
+      record.agent.session === agent.session
+    )
   }
 
   onSessionEvent(session, event) {

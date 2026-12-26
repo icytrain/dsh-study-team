@@ -27,29 +27,45 @@ export const EXCLUDED_TYPES = Object.freeze([
   'tool/call',
   'tool/result',
   'history/reset',
-]);
+])
 
-const NON_REAL_SOURCES = new Set(['injection', 'system', 'skill', 'tool', 'compaction', 'replacement', 'synthetic']);
+const NON_REAL_SOURCES = new Set([
+  'injection',
+  'system',
+  'skill',
+  'tool',
+  'compaction',
+  'replacement',
+  'synthetic',
+])
 
-const normaliseType = (type) => String(type ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '/');
+const normaliseType = (type) =>
+  String(type ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '/')
 
 function textOf(content) {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
   return content
-    .filter((b) => b && typeof b === 'object' && (b.type === undefined || b.type === 'text') && !b.synthetic)
+    .filter(
+      (b) =>
+        b && typeof b === 'object' && (b.type === undefined || b.type === 'text') && !b.synthetic,
+    )
     .map((b) => (typeof b.text === 'string' ? b.text : ''))
     .filter((t) => t.trim().length > 0)
-    .join('\n');
+    .join('\n')
 }
 
 function isReal(event) {
-  const type = normaliseType(event.type);
-  if (EXCLUDED_TYPES.includes(type)) return false;
-  if (event.synthetic === true || event.injected === true) return false;
-  if (event.source !== undefined && NON_REAL_SOURCES.has(String(event.source).toLowerCase())) return false;
-  if (event.part !== undefined && event.part !== 'text') return false;
-  return true;
+  const type = normaliseType(event.type)
+  if (EXCLUDED_TYPES.includes(type)) return false
+  if (event.synthetic === true || event.injected === true) return false
+  if (event.source !== undefined && NON_REAL_SOURCES.has(String(event.source).toLowerCase()))
+    return false
+  if (event.part !== undefined && event.part !== 'text') return false
+  return true
 }
 
 /**
@@ -59,65 +75,78 @@ function isReal(event) {
  * @returns {{ turns: Array<{ id: string|null, status: string, userMessages: string[], finalReply: string|null, at?: unknown }> }}
  */
 export function buildTranscript(events, { currentTurnId = undefined } = {}) {
-  const turns = [];
-  let current = null;
+  const turns = []
+  let current = null
   const ensure = (turnId) => {
-    if (current && current.id === turnId) return current;
-    current = { id: turnId ?? null, status: 'incomplete', userMessages: [], finalReply: null, lastAssistantText: null, at: undefined };
-    turns.push(current);
-    return current;
-  };
+    if (current && current.id === turnId) return current
+    current = {
+      id: turnId ?? null,
+      status: 'incomplete',
+      userMessages: [],
+      finalReply: null,
+      lastAssistantText: null,
+      at: undefined,
+    }
+    turns.push(current)
+    return current
+  }
 
   for (const raw of Array.isArray(events) ? events : []) {
-    const event = raw && typeof raw === 'object' ? raw : {};
-    const type = normaliseType(event.type);
-    const turnId = event.turnId ?? null;
+    const event = raw && typeof raw === 'object' ? raw : {}
+    const type = normaliseType(event.type)
+    const turnId = event.turnId ?? null
 
     if (type === 'turn/start') {
-      const turn = ensure(turnId);
-      turn.at = event.at;
-      continue;
+      const turn = ensure(turnId)
+      turn.at = event.at
+      continue
     }
     if (type === 'turn/end') {
-      const turn = ensure(turnId);
-      turn.status = typeof event.status === 'string' && event.status ? event.status : 'incomplete';
-      continue;
+      const turn = ensure(turnId)
+      turn.status = typeof event.status === 'string' && event.status ? event.status : 'incomplete'
+      continue
     }
-    if (type !== 'user/message' && type !== 'assistant/message') continue;
+    if (type !== 'user/message' && type !== 'assistant/message') continue
 
-    if (type === 'user/message' && currentTurnId !== undefined && currentTurnId !== null && turnId === currentTurnId) continue;
-    if (!isReal(event)) continue;
-    const text = textOf(event.text ?? event.content);
-    if (!text) continue;
-    const turn = ensure(turnId);
-    if (event.at !== undefined && turn.at === undefined) turn.at = event.at;
+    if (
+      type === 'user/message' &&
+      currentTurnId !== undefined &&
+      currentTurnId !== null &&
+      turnId === currentTurnId
+    )
+      continue
+    if (!isReal(event)) continue
+    const text = textOf(event.text ?? event.content)
+    if (!text) continue
+    const turn = ensure(turnId)
+    if (event.at !== undefined && turn.at === undefined) turn.at = event.at
     if (type === 'user/message') {
-      turn.userMessages.push(text);
+      turn.userMessages.push(text)
     } else {
       // Only a completed turn's last assistant text is the delivered reply (§4.2).
-      turn.lastAssistantText = text;
+      turn.lastAssistantText = text
     }
   }
 
-  let list = turns;
+  let list = turns
   if (currentTurnId === undefined && list.length && list.at(-1).status === 'incomplete') {
-    list = list.slice(0, -1);
+    list = list.slice(0, -1)
   } else if (currentTurnId !== undefined && currentTurnId !== null) {
-    list = list.filter((t) => t.id !== currentTurnId);
+    list = list.filter((t) => t.id !== currentTurnId)
   }
 
   return {
     turns: list.map((t) => {
-      const completed = t.status === 'completed';
+      const completed = t.status === 'completed'
       return {
         id: t.id,
         status: t.status,
         userMessages: [...t.userMessages],
         finalReply: completed ? t.lastAssistantText : null,
         ...(t.at !== undefined ? { at: t.at } : {}),
-      };
+      }
     }),
-  };
+  }
 }
 
 const STATUS_LABELS = {
@@ -125,22 +154,22 @@ const STATUS_LABELS = {
   aborted: 'aborted by learner — not answered',
   error: 'ended with error — not answered',
   incomplete: 'incomplete — not answered',
-};
+}
 
 /** Render a transcript as plain Markdown for the summarizer / memory agent. */
 export function formatTranscript(transcript) {
-  if (!transcript || transcript.turns.length === 0) return '(no earlier turns)';
+  if (!transcript || transcript.turns.length === 0) return '(no earlier turns)'
   return transcript.turns
     .map((turn, index) => {
-      const label = STATUS_LABELS[turn.status] ?? `${turn.status} — not answered`;
-      const lines = [`## Turn ${index + 1} [${label}]`];
-      for (const m of turn.userMessages) lines.push(`Learner: ${m}`);
-      if (turn.finalReply !== null) lines.push(`Lead final reply: ${turn.finalReply}`);
-      return lines.join('\n');
+      const label = STATUS_LABELS[turn.status] ?? `${turn.status} — not answered`
+      const lines = [`## Turn ${index + 1} [${label}]`]
+      for (const m of turn.userMessages) lines.push(`Learner: ${m}`)
+      if (turn.finalReply !== null) lines.push(`Lead final reply: ${turn.finalReply}`)
+      return lines.join('\n')
     })
-    .join('\n\n');
+    .join('\n\n')
 }
 
 export function renderTranscript(events, options) {
-  return formatTranscript(buildTranscript(events, options));
+  return formatTranscript(buildTranscript(events, options))
 }

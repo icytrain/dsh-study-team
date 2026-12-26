@@ -9,13 +9,21 @@ export class PermissionReconciler {
     this.rootDisposers = new Map()
     this.rootKeys = new Map()
     this.closed = false
-    ctx.on('agent/created', async ({ agent }) => {
-      const parent = this.parentOf(agent.id)
-      if (parent !== undefined) await this.reconcileChild(parent, agent.id, agent)
-    }, { prepend: true, global: true })
-    ctx.on('agent/disposed', ({ agent }) => {
-      void this.untrackChild({ childId: agent.id })
-    }, { global: true })
+    ctx.on(
+      'agent/created',
+      async ({ agent }) => {
+        const parent = this.parentOf(agent.id)
+        if (parent !== undefined) await this.reconcileChild(parent, agent.id, agent)
+      },
+      { prepend: true, global: true },
+    )
+    ctx.on(
+      'agent/disposed',
+      ({ agent }) => {
+        void this.untrackChild({ childId: agent.id })
+      },
+      { global: true },
+    )
   }
 
   parentOf(childId) {
@@ -56,7 +64,11 @@ export class PermissionReconciler {
 
   disposeRoots(childId) {
     for (const dispose of this.rootDisposers.get(childId) ?? []) {
-      try { dispose() } catch { /* Best-effort runtime grant cleanup. */ }
+      try {
+        dispose()
+      } catch {
+        /* Best-effort runtime grant cleanup. */
+      }
     }
     this.rootDisposers.delete(childId)
     this.rootKeys.delete(childId)
@@ -78,10 +90,15 @@ export class PermissionReconciler {
     if (this.rootKeys.get(childId) === key) return
     const nextDisposers = []
     try {
-      for (const root of roots) nextDisposers.push(this.ctx.sandboxPolicy.registerWritableRoot(child.session, root))
+      for (const root of roots)
+        nextDisposers.push(this.ctx.sandboxPolicy.registerWritableRoot(child.session, root))
     } catch (error) {
       for (const dispose of nextDisposers) {
-        try { dispose() } catch { /* Do not leak partial registrations. */ }
+        try {
+          dispose()
+        } catch {
+          /* Do not leak partial registrations. */
+        }
       }
       throw error
     }
@@ -99,7 +116,9 @@ export class PermissionReconciler {
       try {
         await this.reconcileChild(parent, childId)
       } catch (error) {
-        this.ctx.logger?.warn?.(`study-team: could not propagate permissions to ${childId} (${errorText(error)})`)
+        this.ctx.logger?.warn?.(
+          `study-team: could not propagate permissions to ${childId} (${errorText(error)})`,
+        )
       }
     }
   }
@@ -107,7 +126,7 @@ export class PermissionReconciler {
   onSessionEvent(session, event) {
     if (!['sandbox/mode', 'approval/policy', 'permission/preset'].includes(event.type)) return
     if (!this.byLead.has(session.id)) return
-    void this.reconcileLead(session).catch(error => {
+    void this.reconcileLead(session).catch((error) => {
       this.ctx.logger?.warn?.(`study-team: permission reconciliation failed (${errorText(error)})`)
     })
   }

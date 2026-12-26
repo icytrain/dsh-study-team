@@ -27,14 +27,17 @@ export class ChildResultError extends StudyTeamError {
   constructor(label, result, childId) {
     const stopReason = result?.stopReason ?? 'error'
     const diagnostic = result?.diagnostic
-    super(`${label} did not complete successfully (${stopReason})${diagnostic ? `: ${diagnostic}` : ''}`, {
-      code: 'CHILD_NOT_COMPLETED',
-      kind: stopReason === 'aborted' ? 'abort' : 'error',
-      stopReason,
-      diagnostic,
-      output: result?.output,
-      childId,
-    })
+    super(
+      `${label} did not complete successfully (${stopReason})${diagnostic ? `: ${diagnostic}` : ''}`,
+      {
+        code: 'CHILD_NOT_COMPLETED',
+        kind: stopReason === 'aborted' ? 'abort' : 'error',
+        stopReason,
+        diagnostic,
+        output: result?.output,
+        childId,
+      },
+    )
     this.name = 'ChildResultError'
   }
 }
@@ -45,13 +48,15 @@ export function isAbortError(error) {
 
 export function isSessionUnavailableError(error) {
   const code = error?.code ?? ''
-  return code === 'AGENT_NAME_NOT_FOUND'
-    || code === 'SESSION_NOT_FOUND'
-    || code === 'SESSION_QUERY_SESSION_NOT_FOUND'
-    || code === 'SESSION_QUERY_CORRUPT_SESSION'
-    || code === 'NOT_RESUMABLE'
-    || code === 'NOT_CONTINUABLE'
-    || code === 'SUBAGENT_NOT_RESUMABLE'
-    || code === 'INPUT_CLOSED'
-    || code === 'subagent/not-resumable'
+  return (
+    code === 'AGENT_NAME_NOT_FOUND' ||
+    code === 'SESSION_NOT_FOUND' ||
+    code === 'SESSION_QUERY_SESSION_NOT_FOUND' ||
+    code === 'SESSION_QUERY_CORRUPT_SESSION' ||
+    code === 'NOT_RESUMABLE' ||
+    code === 'NOT_CONTINUABLE' ||
+    code === 'SUBAGENT_NOT_RESUMABLE' ||
+    code === 'INPUT_CLOSED' ||
+    code === 'subagent/not-resumable'
+  )
 }

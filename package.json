@@ -5,7 +5,9 @@
   "description": "A study-assistant team with isolated lead turns, brokered context, persistent executors, and shared learning memory.",
   "type": "module",
   "scripts": {
-    "test": "npm run test:core && npm run test:kb",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "biome check . && npm run test:core && npm run test:kb",
     "test:core": "node --test \"tests/core/*.test.mjs\"",
     "test:kb": "uv run --no-project tests/knowledge-base/run_tests.py",
     "test:integration": "node scripts/integration.mjs",
@@ -41,5 +43,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12"
   }
 }

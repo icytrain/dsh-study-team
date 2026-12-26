@@ -17,7 +17,17 @@
  * @module
  */
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,21 +47,27 @@ const skillDest = path.join(dshHome, 'skills', SKILL_NAME)
 // On Windows `cmd.exe` itself always spawns, so a missing `dsh` shows up as a
 // non-zero exit from `add` instead of ENOENT. Probe PATH first for a clear error.
 if (process.platform === 'win32' && spawnSync('where', ['dsh'], { stdio: 'ignore' }).status !== 0) {
-  fail('`dsh` is not on PATH. Install the DSH CLI from the desktop app (it adds dsh to the user PATH), then reopen the terminal.')
+  fail(
+    '`dsh` is not on PATH. Install the DSH CLI from the desktop app (it adds dsh to the user PATH), then reopen the terminal.',
+  )
 }
 
 // Remove first so a stale link to an old location is replaced, and so `add`
 // performs a fresh install that also registers the bundle. Failure is expected
 // when the plugin was never installed.
-spawnSync(...dshCommand('plugin', '--profile', profile, 'remove', pkg.name), { stdio: 'ignore' })
+spawnSync(...dshCommand('plugin', '--profile', profile, 'remove', pkg.name), {
+  stdio: 'ignore',
+})
 const added = dsh('plugin', '--profile', profile, 'add', target)
 if (added.status !== 0) {
   // DSH checks every bundle already listed in the profile before installing.
   // An entry under a previous package name whose directory has moved blocks
   // that check, and no `add` can succeed until it is removed.
-  fail(`dsh plugin --profile ${profile} add failed with exit code ${added.status}. ` +
-    'If the plugin is still listed under an old name or path, clear it first: ' +
-    `dsh plugin --profile ${profile} remove <old package name>`)
+  fail(
+    `dsh plugin --profile ${profile} add failed with exit code ${added.status}. ` +
+      'If the plugin is still listed under an old name or path, clear it first: ' +
+      `dsh plugin --profile ${profile} remove <old package name>`,
+  )
 }
 console.log(`installed ${pkg.name} into profile "${profile}" from ${target}`)
 
@@ -76,8 +92,10 @@ function syncSkill() {
   } catch (error) {
     rmSync(skillDest, { recursive: true, force: true })
     if (backup) renameSync(backup, skillDest)
-    fail(`could not copy the skill to ${skillDest}: ${error.message}` +
-      (backup ? ' The previous copy was put back.' : ''))
+    fail(
+      `could not copy the skill to ${skillDest}: ${error.message}` +
+        (backup ? ' The previous copy was put back.' : ''),
+    )
   }
   if (backup) console.log(`backed up the previous skill to ${backup}`)
   console.log(`installed skill ${SKILL_NAME} to ${skillDest}`)
@@ -89,12 +107,14 @@ function sameTree(a, b) {
   if (!existsSync(b) || !statSync(b).isDirectory()) return false
   const mine = listFiles(a).sort()
   if (mine.join('\n') !== listFiles(b).sort().join('\n')) return false
-  return mine.every(file => readFileSync(path.join(a, file)).equals(readFileSync(path.join(b, file))))
+  return mine.every((file) =>
+    readFileSync(path.join(a, file)).equals(readFileSync(path.join(b, file))),
+  )
 }
 
 /** Every file below a directory, as paths relative to it. */
 function listFiles(dir, prefix = '') {
-  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name
     return entry.isDirectory() ? listFiles(path.join(dir, entry.name), relative) : [relative]
   })
@@ -102,7 +122,10 @@ function listFiles(dir, prefix = '') {
 
 /** A fresh backup path under `~/.dsh/skill-backups`, outside the scanned skills root. */
 function uniqueBackupPath() {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d+Z$/, 'Z')
   const base = path.join(dshHome, 'skill-backups', `${SKILL_NAME}-${stamp}`)
   let candidate = base
   for (let i = 1; existsSync(candidate); i++) candidate = `${base}-${i}`
@@ -126,7 +149,9 @@ function parseArgs(list) {
 /** `dsh` is a .cmd shim on Windows, so it is reached through cmd.exe instead of
  * `shell: true` (which passes arguments unescaped). Returns the spawn command. */
 function dshCommand(...argv) {
-  return process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', 'dsh', ...argv]] : ['dsh', argv]
+  return process.platform === 'win32'
+    ? ['cmd.exe', ['/d', '/s', '/c', 'dsh', ...argv]]
+    : ['dsh', argv]
 }
 
 /** Run the `dsh` CLI, inheriting stdio so its own diagnostics reach the user. */
@@ -134,7 +159,9 @@ function dsh(...argv) {
   const [command, args] = dshCommand(...argv)
   const result = spawnSync(command, args, { stdio: 'inherit' })
   if (result.error?.code === 'ENOENT') {
-    fail('`dsh` is not on PATH. Install the DSH CLI from the desktop app (it adds dsh to the user PATH), then reopen the terminal.')
+    fail(
+      '`dsh` is not on PATH. Install the DSH CLI from the desktop app (it adds dsh to the user PATH), then reopen the terminal.',
+    )
   }
   return result
 }

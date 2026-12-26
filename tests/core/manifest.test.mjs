@@ -5,11 +5,12 @@
  *
  * @module
  */
-import { readFileSync, existsSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -24,15 +25,22 @@ function resolveExport(subpath) {
 
 /** All `name: '<this package>/...'` references in the patch, with their subpath. */
 function ownEntries(text) {
-  const pattern = new RegExp(`name:\\s*['"]${pkg.name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(/[^'"]*)?['"]`, 'g')
-  return [...text.matchAll(pattern)].map(match => match[1] ?? '/')
+  const pattern = new RegExp(
+    `name:\\s*['"]${pkg.name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(/[^'"]*)?['"]`,
+    'g',
+  )
+  return [...text.matchAll(pattern)].map((match) => match[1] ?? '/')
 }
 
 test('cordis.patch.yml is a patch list containing the five presets', () => {
-  const firstEntry = patch.split('\n').find(line => line.trim() !== '' && !line.startsWith('#'))
+  const firstEntry = patch.split('\n').find((line) => line.trim() !== '' && !line.startsWith('#'))
   assert.equal(firstEntry, '- insert:', 'patch must be a top-level list')
   for (const preset of PRESETS) {
-    assert.match(patch, new RegExp(`- id: preset-study-${preset}\\b`), `missing preset-study-${preset}`)
+    assert.match(
+      patch,
+      new RegExp(`- id: preset-study-${preset}\\b`),
+      `missing preset-study-${preset}`,
+    )
   }
 })
 
@@ -53,9 +61,14 @@ test('the bundle patch declared in package.json is the file on disk', () => {
 })
 
 test('local secret files cannot be committed', () => {
-  const ignored = readFileSync(path.join(root, '.gitignore'), 'utf8').split('\n').map(line => line.trim())
+  const ignored = readFileSync(path.join(root, '.gitignore'), 'utf8')
+    .split('\n')
+    .map((line) => line.trim())
   assert.ok(ignored.includes('.env'), '.env must be listed in .gitignore')
-  assert.ok(existsSync(path.join(root, '.env.example')), '.env.example documents the required variables')
+  assert.ok(
+    existsSync(path.join(root, '.env.example')),
+    '.env.example documents the required variables',
+  )
 })
 
 test('npm scripts only reference local files that ship in the package', () => {
@@ -65,7 +78,10 @@ test('npm scripts only reference local files that ship in the package', () => {
       assert.ok(existsSync(path.join(root, file)), `script "${name}" references missing ${file}`)
       // Developer-only test scripts stay out of the tarball; user-facing scripts must ship.
       if (name.startsWith('test')) continue
-      assert.ok(pkg.files.includes(file), `script "${name}" references ${file}, which is not listed in package.json "files"`)
+      assert.ok(
+        pkg.files.includes(file),
+        `script "${name}" references ${file}, which is not listed in package.json "files"`,
+      )
     }
   }
 })

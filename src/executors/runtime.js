@@ -3,13 +3,17 @@ import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 
 import { LABELS, PRESETS } from '../config.js'
-import { createExecutorRegistry } from './registry.js'
 import { isSessionUnavailableError, StudyTeamError } from '../runtime/errors.js'
 import { errorText, rawTextOf, threadNameOf, workingDirectoryOf } from '../runtime/utils.js'
+import { createExecutorRegistry } from './registry.js'
 
 async function canonical(directory) {
   const resolved = path.resolve(directory)
-  try { return await realpath(resolved) } catch { return resolved }
+  try {
+    return await realpath(resolved)
+  } catch {
+    return resolved
+  }
 }
 
 function queueKey(leadId, workspace, thread) {
@@ -45,7 +49,10 @@ export class ExecutorRuntime {
   registryFor(workspace) {
     let registry = this.registries.get(workspace)
     if (registry === undefined) {
-      registry = createExecutorRegistry({ workspace, maxActivePerLead: this.config.executorPoolSize })
+      registry = createExecutorRegistry({
+        workspace,
+        maxActivePerLead: this.config.executorPoolSize,
+      })
       this.registries.set(workspace, registry)
     }
     return registry
@@ -65,19 +72,43 @@ export class ExecutorRuntime {
   async ask(agent, args, signal) {
     const brief = String(args.brief ?? '').trim()
     const thread = threadNameOf(args.executor)
-    if (brief.length === 0) throw new StudyTeamError('ask_executor needs a non-empty brief', { code: 'EMPTY_BRIEF' })
-    if (thread === undefined) throw new StudyTeamError('ask_executor needs a valid thread name', { code: 'INVALID_THREAD' })
+    if (brief.length === 0)
+      throw new StudyTeamError('ask_executor needs a non-empty brief', {
+        code: 'EMPTY_BRIEF',
+      })
+    if (thread === undefined)
+      throw new StudyTeamError('ask_executor needs a valid thread name', {
+        code: 'INVALID_THREAD',
+      })
     const workspace = await this.workspaceOf(agent)
     return this.enqueue(queueKey(agent.id, workspace, thread), async () => {
       const registry = this.registryFor(workspace)
-      const existing = await registry.getActive({ leadSessionId: agent.id, thread })
+      const existing = await registry.getActive({
+        leadSessionId: agent.id,
+        thread,
+      })
       if (existing !== null) {
         await this.validateExisting(agent, existing, workspace, signal)
         await registry.touch({ id: existing.id }).catch(() => null)
       }
-      if (existing === null) return this.startNew({ agent, registry, workspace, thread, brief, signal })
+      if (existing === null)
+        return this.startNew({
+          agent,
+          registry,
+          workspace,
+          thread,
+          brief,
+          signal,
+        })
       try {
-        return await this.runOnce({ agent, registry, entry: existing, brief, signal, route: 'continued' })
+        return await this.runOnce({
+          agent,
+          registry,
+          entry: existing,
+          brief,
+          signal,
+          route: 'continued',
+        })
       } catch (error) {
         if (isSessionUnavailableError(error)) return this.unavailable(existing, errorText(error))
         throw error
@@ -88,8 +119,11 @@ export class ExecutorRuntime {
   async validateExisting(agent, entry, workspace, signal) {
     if (!this.catalogValidated.has(entry.id)) {
       const rows = await this.ctx.subagents.listDescendants(agent.session.id, signal)
-      const row = rows.find(candidate => candidate.kind === 'child' && candidate.id === entry.childId)
-      if (row === undefined || row.mode !== 'continuable') return this.unavailable(entry, 'child is missing or not continuable')
+      const row = rows.find(
+        (candidate) => candidate.kind === 'child' && candidate.id === entry.childId,
+      )
+      if (row === undefined || row.mode !== 'continuable')
+        return this.unavailable(entry, 'child is missing or not continuable')
       if (row.label !== `${LABELS.executorPrefix}: ${entry.thread}`) {
         return this.unavailable(entry, 'child label does not match the registered thread')
       }
@@ -106,19 +140,29 @@ export class ExecutorRuntime {
       return this.unavailable(entry, 'child preset is not study-executor')
     }
     const childWorkspace = await canonical(snapshot.session.cwd ?? workspace)
-    if (childWorkspace !== workspace) return this.unavailable(entry, 'child working directory differs from the registry')
+    if (childWorkspace !== workspace)
+      return this.unavailable(entry, 'child working directory differs from the registry')
     return snapshot.session
   }
 
   async unavailable(entry, reason) {
-    await this.registryFor(entry.workspace).markUnavailable({ id: entry.id, reason })
-    await this.children.release(entry.childId, this.ctx.agents.get(entry.leadSessionId)).catch(() => {})
+    await this.registryFor(entry.workspace).markUnavailable({
+      id: entry.id,
+      reason,
+    })
+    await this.children
+      .release(entry.childId, this.ctx.agents.get(entry.leadSessionId))
+      .catch(() => {})
     throw new StudyTeamError(
-      `Executor thread "${entry.thread}" could not be resumed: ${reason}. `
-      + 'It was removed from the active list; its Session remains on disk. '
-      + 'Do not retry in this learner turn. On the next learner request, use the same name to create a new generation, '
-      + 'or choose a new name.',
-      { code: 'EXECUTOR_UNAVAILABLE', kind: 'unavailable', childId: entry.childId },
+      `Executor thread "${entry.thread}" could not be resumed: ${reason}. ` +
+        'It was removed from the active list; its Session remains on disk. ' +
+        'Do not retry in this learner turn. On the next learner request, use the same name to create a new generation, ' +
+        'or choose a new name.',
+      {
+        code: 'EXECUTOR_UNAVAILABLE',
+        kind: 'unavailable',
+        childId: entry.childId,
+      },
     )
   }
 
@@ -140,10 +184,22 @@ export class ExecutorRuntime {
     } catch (error) {
       if (error.childId === undefined) throw error
       started = { childId: error.childId }
-      await this.registerStarted({ agent, registry, thread, scratchDir, started })
+      await this.registerStarted({
+        agent,
+        registry,
+        thread,
+        scratchDir,
+        started,
+      })
       throw error
     }
-    const registration = await this.registerStarted({ agent, registry, thread, scratchDir, started })
+    const registration = await this.registerStarted({
+      agent,
+      registry,
+      thread,
+      scratchDir,
+      started,
+    })
     return this.runOnce({
       agent,
       registry,
@@ -164,18 +220,27 @@ export class ExecutorRuntime {
     })
     if (!registration.created) {
       await this.children.release(started.childId, agent).catch(() => {})
-      throw new StudyTeamError(`executor thread "${thread}" was registered concurrently`, { code: 'CONCURRENT_CREATION' })
+      throw new StudyTeamError(`executor thread "${thread}" was registered concurrently`, {
+        code: 'CONCURRENT_CREATION',
+      })
     }
     for (const evicted of registration.evicted) {
-      await this.children.release(evicted.childId, agent).catch(error => {
-        this.ctx.logger?.warn?.(`study-team: could not release LRU executor ${evicted.thread} (${errorText(error)})`)
+      await this.children.release(evicted.childId, agent).catch((error) => {
+        this.ctx.logger?.warn?.(
+          `study-team: could not release LRU executor ${evicted.thread} (${errorText(error)})`,
+        )
       })
     }
     return registration
   }
 
   async continueTurn(agent, entry, prompt, signal) {
-    return this.children.continue({ parent: agent, childId: entry.childId, prompt, signal })
+    return this.children.continue({
+      parent: agent,
+      childId: entry.childId,
+      prompt,
+      signal,
+    })
   }
 
   async sourceOf(childId) {
@@ -195,11 +260,20 @@ export class ExecutorRuntime {
   }
 
   async runOnce({ agent, registry, entry, initialText, brief, signal, route, reason }) {
-    if (signal?.aborted) throw new StudyTeamError('executor call was aborted', { code: 'ABORTED', kind: 'abort' })
-    const result = initialText !== undefined
-      ? { text: initialText }
-      : await this.continueTurn(agent, entry, withRuntimeScope(brief, entry), signal)
-    if (signal?.aborted) throw new StudyTeamError('executor call was aborted', { code: 'ABORTED', kind: 'abort' })
+    if (signal?.aborted)
+      throw new StudyTeamError('executor call was aborted', {
+        code: 'ABORTED',
+        kind: 'abort',
+      })
+    const result =
+      initialText !== undefined
+        ? { text: initialText }
+        : await this.continueTurn(agent, entry, withRuntimeScope(brief, entry), signal)
+    if (signal?.aborted)
+      throw new StudyTeamError('executor call was aborted', {
+        code: 'ABORTED',
+        kind: 'abort',
+      })
     if (result.text.trim().length === 0) {
       throw new StudyTeamError('executor completed with an empty answer', {
         code: 'EXECUTOR_EMPTY_ANSWER',
@@ -218,11 +292,17 @@ export class ExecutorRuntime {
 
   async close(agent, rawThread) {
     const thread = threadNameOf(rawThread)
-    if (thread === undefined) throw new StudyTeamError('close_executor needs a valid thread name', { code: 'INVALID_THREAD' })
+    if (thread === undefined)
+      throw new StudyTeamError('close_executor needs a valid thread name', {
+        code: 'INVALID_THREAD',
+      })
     const workspace = await this.workspaceOf(agent)
     return this.enqueue(queueKey(agent.id, workspace, thread), async () => {
       const registry = this.registryFor(workspace)
-      const active = await registry.getActive({ leadSessionId: agent.id, thread })
+      const active = await registry.getActive({
+        leadSessionId: agent.id,
+        thread,
+      })
       if (active === null) return { closed: false, thread }
       const result = await registry.close({ id: active.id })
       await this.children.release(active.childId, agent)
