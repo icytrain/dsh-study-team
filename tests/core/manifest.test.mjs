@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
-const patch = readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8').replace(/\r\n?/g, '\n')
+const patch = readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8')
 
 const PRESETS = ['lead', 'summarizer', 'explorer', 'executor', 'memory']
 
