@@ -34,7 +34,8 @@
     "scripts/install-profile.mjs",
     "skills",
     "icon.svg",
-    "LICENSE"
+    "LICENSE",
+    "tests/integration/*.js"
   ],
   "engines": {
     "dsh": "^0.3.0-rc.5"

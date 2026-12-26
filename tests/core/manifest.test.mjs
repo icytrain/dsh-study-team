@@ -7,7 +7,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -21,6 +21,36 @@ const PRESETS = ['lead', 'summarizer', 'explorer', 'executor', 'memory']
 /** Map `/lead` to the `exports` key `./lead`; `/` is the package root. */
 function resolveExport(subpath) {
   return pkg.exports?.[subpath === '/' ? '.' : `.${subpath}`]
+}
+
+/** The repository files an `exports` target points at; a `*` target stands
+ * for every file that matches it. */
+function exportTargets(target) {
+  const file = target.replace(/^\.\//, '')
+  if (!file.includes('*')) return [file]
+  const directory = path.posix.dirname(file)
+  const pattern = glob(path.posix.basename(file))
+  return readdirSync(path.join(root, directory))
+    .filter((name) => pattern.test(name))
+    .map((name) => path.posix.join(directory, name))
+    .sort()
+}
+
+/** Whether one `files` entry covers `file`. Entries are a path or a glob whose
+ * `*` does not cross `/`, the only forms this package uses. */
+function covers(entry, file) {
+  if (!entry.includes('*')) return file === entry || file.startsWith(`${entry}/`)
+  return glob(entry).test(file)
+}
+
+/** `locale/*.json` as a regular expression over forward-slash paths. */
+function glob(pattern) {
+  return new RegExp(
+    `^${pattern
+      .split('*')
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^/]*')}$`,
+  )
 }
 
 /** All `name: '<this package>/...'` references in the patch, with their subpath. */
@@ -94,6 +124,18 @@ test('package name and integration overlays agree', () => {
     const text = readFileSync(path.join(root, 'tests/integration', file), 'utf8')
     for (const subpath of ownEntries(text)) {
       assert.ok(resolveExport(subpath), `${file} references ${subpath}, which is not exported`)
+    }
+  }
+})
+
+test('every export target is listed in package.json "files"', () => {
+  for (const [subpath, target] of Object.entries(pkg.exports)) {
+    for (const file of exportTargets(target)) {
+      assert.ok(existsSync(path.join(root, file)), `${subpath} -> ${file} does not exist`)
+      assert.ok(
+        pkg.files.some((entry) => covers(entry, file)),
+        `${subpath} -> ${file} is exported but not listed in package.json "files", so it would be missing from the tarball`,
+      )
     }
   }
 })
