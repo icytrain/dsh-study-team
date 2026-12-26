@@ -169,7 +169,7 @@ npm run release -- patch --dry-run   # 预览发布；去掉 --dry-run 才会真
 
 提交、推送、CI 和发布的规则见 [AGENTS.md](AGENTS.md)；每个版本的变更记录在 [CHANGELOG.md](CHANGELOG.md)，发布时该小节成为 GitHub Release 的说明。
 
-- [设计与行为契约](docs/V2_DESIGN.md)
+- [设计与行为契约](docs/DESIGN.md)
 - [插件展示简介](docs/DETAIL.md)
 - [GUI 手测清单](docs/GUI_CHECKLIST.md)
 

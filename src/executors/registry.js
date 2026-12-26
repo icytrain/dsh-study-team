@@ -1,5 +1,5 @@
 /**
- * Executor registry (V2_DESIGN.md §7).
+ * Executor registry (DESIGN.md §7).
  *
  * Persistent, per-workspace registry of executor threads. The file is the
  * source of truth; nothing is cached in memory, so every call reads the file
@@ -393,7 +393,7 @@ export class ExecutorRegistry {
   }
 
   /**
-   * Logical close (V2_DESIGN.md §7.3): the entry becomes `retired`, the
+   * Logical close (DESIGN.md §7.3): the entry becomes `retired`, the
    * persistent Session stays on disk. Resolves the latest generation by
    * `leadSessionId + thread` and/or `id`.
    * @returns {Promise<{closed: boolean, entry: object|null}>}
@@ -433,7 +433,7 @@ export class ExecutorRegistry {
   }
 
   /**
-   * Cold resume of a registered generation failed (V2_DESIGN.md §7.4). Marks it
+   * Cold resume of a registered generation failed (DESIGN.md §7.4). Marks it
    * `unavailable`; the Session stays on disk and the next explicit register
    * creates a new generation with reason `unavailable`.
    * @returns {Promise<{changed: boolean, entry: object|null}>}

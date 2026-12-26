@@ -1,5 +1,5 @@
 /**
- * History transcript for summarizer / memory (V2_DESIGN.md §4).
+ * History transcript for summarizer / memory (DESIGN.md §4).
  *
  * Pure module. Rebuilds previous lead turns from the original Session events.
  *
