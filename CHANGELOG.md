@@ -8,7 +8,6 @@
 
 - 设计文档从 `docs/V2_DESIGN.md` 改名为 `docs/DESIGN.md`，只描述当前的行为契约，不再记录重写过程、版本节点和历次变更。
 - 日常 CI 不再单独运行 Biome 检查，`npm test` 的第一步已经包含它。
-- 删除 `npm run install:profile`，在仓库内安装统一用 `node scripts/install-profile.mjs --profile desktop`。安装脚本本身没有变化，不带 `--tgz` 时仍然安装仓库目录。
 
 ## [2.3.2] - 2026-12-26
 

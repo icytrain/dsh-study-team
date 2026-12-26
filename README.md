@@ -157,7 +157,7 @@ Executor 默认每个 lead Session 和工作区最多保留 8 个活跃线程。
 ```powershell
 npm test                    # Biome 检查 + core 测试 + 知识库测试；不消耗模型额度，约 25 秒
 npm run test:integration    # 真实模型：首轮、追问、冷恢复三轮，需要 DEEPSEEK_API_KEY，消耗额度
-node scripts/install-profile.mjs --profile desktop   # 在仓库内安装插件并同步个人 skill
+npm run install:profile -- --profile desktop   # 在仓库内安装插件并同步个人 skill
 npm run release -- patch --dry-run   # 预览发布；去掉 --dry-run 才会真正提交、打 tag 并推送
 ```
 
