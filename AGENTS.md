@@ -41,6 +41,7 @@
 ## 2. 代码风格
 
 - 以 Biome 为准：`npm run lint` 检查，`npm run format` 修复。`npm test` 的第一步就是 Biome，所以格式或 lint 不过，`npm test` 就不过。`biome.json` 的规则不随意改动，要改就单独提交并说明原因。
+- Biome 也格式化 YAML（包括 `cordis.patch.yml`），字符串一律单引号，不要手写成双引号。
 - Biome 管不到的三条约定：
   - 源码注释和 JSDoc 用英文。
   - 每个导出项都有 JSDoc，说明用途。

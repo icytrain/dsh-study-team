@@ -18,7 +18,7 @@
       config:
         id: study-lead
         name: Study lead
-        description: "Isolates each learner turn, brokers context, and delegates subject-matter thinking."
+        description: 'Isolates each learner turn, brokers context, and delegates subject-matter thinking.'
         order: 10
         plugins:
           - id: persona
@@ -90,7 +90,7 @@
       config:
         id: study-summarizer
         name: Study summarizer
-        description: "Filters faithful earlier learner/lead turns for one specific context need."
+        description: 'Filters faithful earlier learner/lead turns for one specific context need.'
         order: 11
         plugins:
           - id: persona
@@ -124,7 +124,7 @@
       config:
         id: study-explorer
         name: Study explorer
-        description: "Searches only lead-selected workspace roots and returns grounded source excerpts."
+        description: 'Searches only lead-selected workspace roots and returns grounded source excerpts.'
         order: 12
         plugins:
           - id: persona
@@ -171,7 +171,7 @@
       config:
         id: study-executor
         name: Study executor
-        description: "Reasons with brokered context, answers in direct Markdown, and runs scoped Python scripts."
+        description: 'Reasons with brokered context, answers in direct Markdown, and runs scoped Python scripts.'
         order: 13
         plugins:
           - id: persona
@@ -249,7 +249,7 @@
       config:
         id: study-memory
         name: Study memory
-        description: "Incrementally maintains concise, evidence-based learning state shared within a workspace."
+        description: 'Incrementally maintains concise, evidence-based learning state shared within a workspace.'
         order: 14
         plugins:
           - id: persona
