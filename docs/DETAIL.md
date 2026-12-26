@@ -20,13 +20,13 @@ Study Team 是 DeepSeek Harness 的课程学习插件，提供课程知识库、
 
 ## 五个 Preset
 
-| Preset | 职责 |
-|---|---|
-| `study-lead` | 编排、检索、线程管理和最终交付；日常使用选择此项 |
-| `study-summarizer` | 筛选相关真实历史，不回答问题 |
-| `study-explorer` | 只读检索指定目录并返回来源锚点 |
-| `study-executor` | 学科推理、解释、批改和必要的 Python 计算 |
-| `study-memory` | 增量维护工作区共享学习状态 |
+| Preset             | 职责                                             |
+| ------------------ | ------------------------------------------------ |
+| `study-lead`       | 编排、检索、线程管理和最终交付；日常使用选择此项 |
+| `study-summarizer` | 筛选相关真实历史，不回答问题                     |
+| `study-explorer`   | 只读检索指定目录并返回来源锚点                   |
+| `study-executor`   | 学科推理、解释、批改和必要的 Python 计算         |
+| `study-memory`     | 增量维护工作区共享学习状态                       |
 
 后四个 preset 主要用于内部协作和诊断。
 
