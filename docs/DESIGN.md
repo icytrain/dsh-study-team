@@ -48,6 +48,7 @@
 
 1. 不得以“文档已经确定”或“包内存在同名函数”为由认为行为不变，先在临时工作区用最小 spike 或 `npm run test:integration` 重新确认。
 2. Surface 替换若在目标版本不可用，必须报告阻断并回到设计讨论，**不得静默改回连续历史，也不得绕过冻结请求自行调用模型**。
+3. 升级 DSH 时核对五个 preset 的 native root `allow` 列表（第 9.5 节）和各 preset 自己挂载的工具行：Desktop 禁用宿主全局的 agent 工具行，由 preset 自己挂载，因此任何一行被移除、改名或禁用都会让对应工具对模型消失。宿主新增的全局工具默认不在 `allow` 中，仍对 study-team agent 不可见。
 
 ## 2. 角色与总体数据流
 
@@ -402,6 +403,30 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 - 所有 delegated child 始终核对 approval 为 `never`。
 - child 的 workspace root 是它自己的 session cwd，lead 之后切换目录不会带动已存在的 child。
 - Windows 上额外可写根只对文件工具生效，沙箱化的 `pwsh` 进程不继承。
+
+### 9.5 工具白名单
+
+各 study-team 角色的工具由 preset 的 native root 白名单约束，不依赖 `tools.restrict()`。它把角色职责落实到工具声明与调用，不是沙箱或权限边界（第 1.3 节）。
+
+- 每个 study-team preset 在 `cordis.patch.yml` 中各自挂载一条 `@deepseek-ai/dsh-tool-registry-native`，通过 `config.allow` 声明该角色允许的全部工具。白名单的唯一事实来源就是这五条 `allow`；不另设运行时常量。
+- native root 在 preset 作用域内同时过滤工具声明与调用，连直接注册在该 Agent 上的工具也算在内。`allow` 为空表示不提供任何工具；未列出的工具对模型不可见，直接调用返回 `UNKNOWN_TOOL`。列出的工具只有在同一作用域内确有提供者时才可用。
+- `tools.restrict({ allow })` 只遮蔽继承工具；Agent 当前作用域自己注册或 include 的工具仍然可见。`dsh-cua` 在 `agent/created` 把 `cua_run_code` 注册到 Agent 自己的作用域，所以 `restrict` 无法隐藏或拒绝它；本插件不使用这条路。
+- Desktop 禁用宿主全局的 agent 工具行，因此每个 preset 还必须自己挂载提供白名单工具的行。provider 行缺失、被禁用，或宿主升级改名之后，对应工具会静默缺失；插件不在启动时做运行存在性校验，仓库内配置漂移由 `tests/core/manifest.test.mjs` 检查。
+- 宿主若新增全局工具，它不在任何 study-team 的 `allow` 中，因此不会进入模型工具列表，也不能被调用。
+
+各角色白名单及同 preset 内必需的 provider 行：
+
+| 角色             | `allow` 工具                                                                         | preset 自己挂载的 provider                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| study-lead       | `ask_summarizer`、`ask_explorer`、`ask_executor`、`list_executors`、`close_executor` | 无宿主工具行；五个工具由插件 lead 注册                                                             |
+| study-summarizer | 无                                                                                   | 无                                                                                                 |
+| study-explorer   | `read`、`glob`、`grep`                                                               | `tool-fs`（只启用 `read`）、`tool-fs-search`                                                       |
+| study-memory     | `read`、`glob`、`grep`、`edit`、`apply_patch`                                        | `tool-fs`（只启用 `read`/`edit`/`applyPatch`，不启用 `write`/`readImage`）、`tool-fs-search`       |
+| study-executor   | `read`、`glob`、`grep`、`write`、`edit`、`apply_patch`、`pwsh`                       | `tool-fs`（`read`/`write`/`edit`/`applyPatch`，不启用 `readImage`）、`tool-fs-search`、`tool-pwsh` |
+
+- 所有 preset 的 `cua_run_code` 都不在 `allow` 里，因此对 study-team 模型不可见也不可调用。native root allow 只过滤工具，不移除 `dsh-cua` 注入系统提示的 Computer Use 说明段；本插件不清理该文字。
+- Lead 不保留任何宿主工具，包括寒暄场景；它只做检索、委托和线程管理。
+- Explorer 不读图片（`read_image`），图片内容只来自知识库构建阶段的文字转录。Executor 是唯一可以使用 shell 的角色。
 
 ## 10. 停止、取消与卸载
 

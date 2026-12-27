@@ -18,6 +18,21 @@ const patch = readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8')
 
 const PRESETS = ['lead', 'summarizer', 'explorer', 'executor', 'memory']
 
+/** Native root allowlists the five presets must declare in the patch. */
+const EXPECTED_ALLOWLISTS = Object.freeze({
+  'study-lead': [
+    'ask_summarizer',
+    'ask_explorer',
+    'ask_executor',
+    'list_executors',
+    'close_executor',
+  ],
+  'study-summarizer': [],
+  'study-explorer': ['read', 'glob', 'grep'],
+  'study-memory': ['read', 'glob', 'grep', 'edit', 'apply_patch'],
+  'study-executor': ['read', 'glob', 'grep', 'write', 'edit', 'apply_patch', 'pwsh'],
+})
+
 /** Map `/lead` to the `exports` key `./lead`; `/` is the package root. */
 function resolveExport(subpath) {
   return pkg.exports?.[subpath === '/' ? '.' : `.${subpath}`]
@@ -71,6 +86,88 @@ test('cordis.patch.yml is a patch list containing the five presets', () => {
       new RegExp(`- id: preset-study-${preset}\\b`),
       `missing preset-study-${preset}`,
     )
+  }
+})
+
+/** The patch slice that declares one preset's plugin rows. */
+function presetBlock(preset) {
+  const marker = `- id: preset-${preset}`
+  const start = patch.indexOf(marker)
+  assert.notEqual(start, -1, `missing preset-${preset}`)
+  const next = patch.slice(start + marker.length).search(/\n {4}- id: preset-study-/)
+  return next === -1 ? patch.slice(start) : patch.slice(start, start + marker.length + next)
+}
+
+/** One plugin row inside a preset block, or undefined when it is not mounted. */
+function pluginRow(block, name) {
+  const needle = `name: '${name}'`
+  const at = block.indexOf(needle)
+  if (at === -1) return undefined
+  const start = block.lastIndexOf('\n          - id:', at)
+  if (start === -1) return undefined
+  const tail = block.slice(at + needle.length)
+  const end = tail.search(/\n {10}- id:/)
+  return block.slice(start, end === -1 ? undefined : at + needle.length + end)
+}
+
+/** The `allow` list of a native root registry row. */
+function allowList(row) {
+  const lines = row.split('\n')
+  const start = lines.findIndex((line) => /^ {14}allow:/.test(line))
+  assert.notEqual(start, -1, 'native root registry has no allowlist')
+  const inline = lines[start].replace(/^ {14}allow:\s*/, '').trim()
+  if (inline === '[]') return []
+  assert.equal(inline, '', 'allowlist must use block or empty-list YAML syntax')
+  const items = []
+  for (const line of lines.slice(start + 1)) {
+    const match = line.match(/^ {16}- (.+)$/)
+    if (!match) break
+    items.push(match[1].trim())
+  }
+  return items
+}
+
+/** Host tools an allowlist can demand, and the preset row that provides each. */
+const HOST_TOOL_PROVIDERS = Object.freeze({
+  read: ['@deepseek-ai/dsh-tool-fs', 'read'],
+  write: ['@deepseek-ai/dsh-tool-fs', 'write'],
+  edit: ['@deepseek-ai/dsh-tool-fs', 'edit'],
+  apply_patch: ['@deepseek-ai/dsh-tool-fs', 'applyPatch'],
+  glob: ['@deepseek-ai/dsh-tool-fs-search'],
+  grep: ['@deepseek-ai/dsh-tool-fs-search'],
+  pwsh: ['@deepseek-ai/dsh-tool-pwsh'],
+})
+
+test('every preset has the native root allowlist for its role', () => {
+  for (const [preset, expected] of Object.entries(EXPECTED_ALLOWLISTS)) {
+    const block = presetBlock(preset)
+    const row = pluginRow(block, '@deepseek-ai/dsh-tool-registry-native')
+    assert.ok(row, `${preset} must mount a native root registry`)
+    const allowed = allowList(row)
+    assert.deepEqual(allowed, expected, `${preset} allowlist drifted`)
+    assert.ok(!allowed.includes('cua_run_code'), `${preset} must not allow cua_run_code`)
+  }
+})
+
+test('every allowed host tool is provided by a row in the same preset', () => {
+  for (const [preset, tools] of Object.entries(EXPECTED_ALLOWLISTS)) {
+    const block = presetBlock(preset)
+    for (const tool of tools) {
+      const provider = HOST_TOOL_PROVIDERS[tool]
+      // The lead's allowlisted tools are registered by this plugin itself.
+      if (provider === undefined) continue
+      const [name, flag] = provider
+      const row = pluginRow(block, name)
+      assert.ok(row, `${preset} needs ${name} to provide ${tool}`)
+      if (flag === undefined) continue
+      assert.doesNotMatch(
+        row,
+        new RegExp(`\\b${flag}:\\s*false\\b`),
+        `${preset} disables ${tool} in ${name}`,
+      )
+      if (tool === 'apply_patch')
+        assert.doesNotMatch(row, /\bedit:\s*false\b/, `${preset} disables apply_patch via edit`)
+    }
   }
 })
 
