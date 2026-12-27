@@ -142,6 +142,7 @@ test('delivery pre-step registration waits for the loader to finish', async () =
   const preSteps = () =>
     events.filter((entry) => entry.event === 'agent/pre-step' && entry.options?.prepend === true)
 
+  // History reset registers at once; delivery waits.
   assert.equal(preSteps().length, 1)
   assert.equal(runtime.delivery.preStepRegistered, false)
   finishLoader()

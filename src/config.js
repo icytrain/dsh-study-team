@@ -6,6 +6,35 @@ export const PRESETS = Object.freeze({
   memory: 'study-memory',
 })
 
+/**
+ * The only inherited tools each study-team preset may use (DESIGN §9.5).
+ * The lead keeps just this plugin's own tools: no host tool at all, since it
+ * dispatches rather than doing the work itself. A host upgrade that renames
+ * or removes a listed tool makes every agent of that preset fail at creation
+ * until this list follows.
+ */
+export const TOOL_ALLOWLIST = Object.freeze({
+  [PRESETS.lead]: Object.freeze([
+    'ask_summarizer',
+    'ask_explorer',
+    'ask_executor',
+    'list_executors',
+    'close_executor',
+  ]),
+  [PRESETS.summarizer]: Object.freeze([]),
+  [PRESETS.explorer]: Object.freeze(['read', 'glob', 'grep']),
+  [PRESETS.memory]: Object.freeze(['read', 'glob', 'grep', 'apply_patch', 'edit']),
+  [PRESETS.executor]: Object.freeze([
+    'read',
+    'glob',
+    'grep',
+    'write',
+    'edit',
+    'apply_patch',
+    'pwsh',
+  ]),
+})
+
 export const DEFAULT_CONFIG = Object.freeze({
   executorPoolSize: 8,
   retrievalTimeoutMs: 300_000,

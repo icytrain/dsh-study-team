@@ -39,6 +39,7 @@
 - summarizer 与 explorer 使用 DSH 原生并行批次；每回合最多两批检索，第二批只补充第一批成功结果暴露的新具体缺口。
 - 学科回合的 executor 回答由插件直出为 lead 回复（第 5.4 节），lead 不做二次推理。
 - 插件不提供物理删除 executor Session 的能力。
+- 各角色的工具可见性由白名单约束（第 9.5 节）。这是把角色职责落实到工具清单，不是沙箱：白名单由宿主的工具可见性机制执行，不宣称是权限边界。
 
 ### 1.4 对 DSH 内部行为的依赖
 
@@ -48,6 +49,7 @@
 
 1. 不得以“文档已经确定”或“包内存在同名函数”为由认为行为不变，先在临时工作区用最小 spike 或 `npm run test:integration` 重新确认。
 2. Surface 替换若在目标版本不可用，必须报告阻断并回到设计讨论，**不得静默改回连续历史，也不得绕过冻结请求自行调用模型**。
+3. 升级 DSH 时核对 `TOOL_ALLOWLIST` 里的工具名（第 9.5 节）：宿主改名或移除任何一个，对应角色的所有 agent 都会启动失败。同时检查宿主是否新增了全局工具；白名单机制下它们默认对 study-team agent 不可见。
 
 ## 2. 角色与总体数据流
 
@@ -403,6 +405,32 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 - child 的 workspace root 是它自己的 session cwd，lead 之后切换目录不会带动已存在的 child。
 - Windows 上额外可写根只对文件工具生效，沙箱化的 `pwsh` 进程不继承。
 
+### 9.5 工具白名单
+
+DSH 的 preset 只是在宿主全局工具之上**追加**插件行，不替换它们。不处理的话，每个 study-team agent 都会继承宿主全局的 `pwsh`、`cua_run_code`、`load_workspace_dependencies`、`skill`、`web_*`、`todo_write`、`present`、`document_*`、`job_*` 以及子代理和团队工具。
+
+- 每个 study-team preset 只保留 `src/config.js` 中 `TOOL_ALLOWLIST` 列出的工具，其余继承工具对模型不可见。白名单是各角色工具清单的唯一事实来源。
+- 这是把角色职责落实到工具可见性，不是沙箱或权限边界（见第 1.3 节）。
+- 实现调用宿主的 `agent.ctx.tools.restrict({ allow })`。宿主要求 `allow` 里的名字此刻已可继承，否则抛错。
+- 工具列表在每个 step 的 `agent/pre-step` 之前定格，所以限制必须更早生效：
+  - 四个子角色在 `agent/created` 限制。该事件对子 agent 是同步等待的，在其中抛错会让子 agent 启动失败，lead 对应的 `ask_*` 工具返回错误。
+  - lead 在首次进入 `running` 时限制。新建的 lead 在 `agent/created` 时还没有记录 preset，插件注册的 `ask_*` 工具也尚未进入它的继承集合；`running` 仍早于它的第一步。
+  - 同一个 agent 只限制一次；`running` 同时作为子角色的兜底。
+- 限制失败（通常是 DSH 升级改了工具名）时不得放行：子角色启动失败，lead 无法开始运行。更新本插件的白名单后恢复。
+- lead 不保留任何宿主工具，包括寒暄场景；它只做检索、委托和线程管理。
+
+各角色的白名单：
+
+| 角色             | 可用工具                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| study-lead       | `ask_summarizer`、`ask_explorer`、`ask_executor`、`list_executors`、`close_executor` |
+| study-summarizer | 无                                                                                   |
+| study-explorer   | `read`、`glob`、`grep`                                                               |
+| study-executor   | `read`、`glob`、`grep`、`write`、`edit`、`apply_patch`、`pwsh`                       |
+| study-memory     | `read`、`glob`、`grep`、`edit`、`apply_patch`                                        |
+
+explorer 不读图片（`read_image`），图片内容只来自知识库构建阶段的文字转录。executor 是唯一可以使用 shell 的角色。
+
 ## 10. 停止、取消与卸载
 
 ### 10.1 学习者停止生成
@@ -693,6 +721,7 @@ src/
 │   ├── errors.js
 │   ├── fs.js
 │   ├── permissions.js
+│   ├── tool-policy.js
 │   ├── queue.js
 │   └── utils.js
 ├── executors/
@@ -722,6 +751,7 @@ docs/
 - `errors`：带错误码和失败类别的插件错误。
 - `fs`：持久存储、注册表和 memory 状态共用的文件系统工具。
 - `permissions`：在线热跟随、离线对账、approval never。
+- `tool-policy`：按 preset 应用工具白名单（第 9.5 节）。
 - `executor runtime`：brief 组装、`completed` 且非空时恰好一次的回复直出，以及失败和重复/迟到事件的处理。
 - `delivery`：回复直出的 closing step 与 pre-step 监听。
 - `registry`：工作区/lead/线程/generation、LRU 和恢复验证。

@@ -6,6 +6,7 @@ import { ExecutorRuntime } from './executors/runtime.js'
 import { MemoryRuntime } from './memory/runtime.js'
 import { ChildRuntime } from './runtime/children.js'
 import { PermissionReconciler } from './runtime/permissions.js'
+import { ToolPolicy } from './runtime/tool-policy.js'
 import { settings } from './settings.js'
 
 export const name = 'study-team-lead-v2'
@@ -39,6 +40,7 @@ function requireAgent(exec) {
 /** Compose the lead-side study-team runtime. */
 export function apply(ctx, rawConfig = {}) {
   const config = resolveConfig(rawConfig)
+  new ToolPolicy(ctx)
   const permissions = new PermissionReconciler(ctx)
   const delivery = new ExecutorDelivery(ctx, { deferPreStep: true })
   const historyReset = new HistoryReset(ctx, {
