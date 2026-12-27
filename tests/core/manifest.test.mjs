@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { TOOL_ALLOWLIST } from '../../src/config.js'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -71,6 +72,59 @@ test('cordis.patch.yml is a patch list containing the five presets', () => {
       new RegExp(`- id: preset-study-${preset}\\b`),
       `missing preset-study-${preset}`,
     )
+  }
+})
+
+/** The patch slice that declares one preset's plugin rows. */
+function presetBlock(preset) {
+  const marker = `- id: preset-${preset}`
+  const start = patch.indexOf(marker)
+  assert.notEqual(start, -1, `missing preset-${preset}`)
+  const next = patch.slice(start + marker.length).search(/\n {4}- id: preset-study-/)
+  return next === -1 ? patch.slice(start) : patch.slice(start, start + marker.length + next)
+}
+
+/** One plugin row inside a preset block, or undefined when it is not mounted. */
+function pluginRow(block, name) {
+  const needle = `name: '${name}'`
+  const at = block.indexOf(needle)
+  if (at === -1) return undefined
+  const start = block.lastIndexOf('\n          - id:', at)
+  const tail = block.slice(at + needle.length)
+  const end = tail.search(/\n {10}- id:/)
+  return block.slice(start, end === -1 ? undefined : at + needle.length + end)
+}
+
+/** Host tools an allowlist can demand, and the preset row that provides each. */
+const HOST_TOOL_PROVIDERS = {
+  read: ['@deepseek-ai/dsh-tool-fs', 'read'],
+  write: ['@deepseek-ai/dsh-tool-fs', 'write'],
+  edit: ['@deepseek-ai/dsh-tool-fs', 'edit'],
+  apply_patch: ['@deepseek-ai/dsh-tool-fs', 'applyPatch'],
+  glob: ['@deepseek-ai/dsh-tool-fs-search'],
+  grep: ['@deepseek-ai/dsh-tool-fs-search'],
+  pwsh: ['@deepseek-ai/dsh-tool-pwsh'],
+}
+
+test('every preset mounts the host tools its allowlist needs', () => {
+  for (const [preset, tools] of Object.entries(TOOL_ALLOWLIST)) {
+    const block = presetBlock(preset)
+    for (const tool of tools) {
+      const provider = HOST_TOOL_PROVIDERS[tool]
+      // The lead's allowlisted tools are registered by this plugin itself.
+      if (provider === undefined) continue
+      const [name, flag] = provider
+      const row = pluginRow(block, name)
+      assert.ok(row, `${preset} needs ${name} to provide ${tool}`)
+      if (flag === undefined) continue
+      assert.doesNotMatch(
+        row,
+        new RegExp(`\\b${flag}:\\s*false\\b`),
+        `${preset} disables ${tool} in ${name}`,
+      )
+      if (tool === 'apply_patch')
+        assert.doesNotMatch(row, /\bedit:\s*false\b/, `${preset} disables apply_patch via edit`)
+    }
   }
 })
 

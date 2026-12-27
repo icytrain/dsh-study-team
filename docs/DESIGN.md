@@ -49,7 +49,7 @@
 
 1. 不得以“文档已经确定”或“包内存在同名函数”为由认为行为不变，先在临时工作区用最小 spike 或 `npm run test:integration` 重新确认。
 2. Surface 替换若在目标版本不可用，必须报告阻断并回到设计讨论，**不得静默改回连续历史，也不得绕过冻结请求自行调用模型**。
-3. 升级 DSH 时核对 `TOOL_ALLOWLIST` 里的工具名（第 9.5 节）：宿主改名或移除任何一个，对应角色的所有 agent 都会启动失败。同时检查宿主是否新增了全局工具；白名单机制下它们默认对 study-team agent 不可见。
+3. 升级 DSH 时核对 `TOOL_ALLOWLIST` 里的工具名（第 9.5 节）：宿主改名或移除任何一个，对应角色的所有 agent 都会启动失败。同时检查宿主是否新增了全局工具；白名单机制下它们默认对 study-team agent 不可见。Desktop 禁用宿主全局的 agent 工具行，由 preset 自己挂载，因此也要检查各 preset 的工具行没有被移除或禁用。
 
 ## 2. 角色与总体数据流
 
@@ -407,9 +407,10 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 
 ### 9.5 工具白名单
 
-DSH 的 preset 只是在宿主全局工具之上**追加**插件行，不替换它们。不处理的话，每个 study-team agent 都会继承宿主全局的 `pwsh`、`cua_run_code`、`load_workspace_dependencies`、`skill`、`web_*`、`todo_write`、`present`、`document_*`、`job_*` 以及子代理和团队工具。
+工具来源随宿主部署而不同。TUI/headless 在宿主全局挂载 agent 工具，preset 在其上**追加**插件行；Desktop 的 web app bundle 禁用宿主全局的 agent 工具行，改由每个 preset 自己的插件行提供。无论哪种部署，agent 继承的工具集合都可能超出角色职责（preset 自己挂载的额外工具，或非 Desktop 部署的宿主全局工具），所以仍需白名单遮蔽。
 
 - 每个 study-team preset 只保留 `src/config.js` 中 `TOOL_ALLOWLIST` 列出的工具，其余继承工具对模型不可见。白名单是各角色工具清单的唯一事实来源。
+- 白名单只遮蔽继承工具，不能提供工具；宿主会拒绝 allow 中没有任何继承来源的名字。因此各 preset 必须在 `cordis.patch.yml` 中自己挂载白名单所需的工具行（`tool-fs`、`tool-fs-search`、`tool-pwsh`），并保持行的配置启用对应工具。删掉这些行在 Desktop 上会让对应角色启动失败；headless 集成测试因为仍有宿主全局工具行，未必能发现。
 - 这是把角色职责落实到工具可见性，不是沙箱或权限边界（见第 1.3 节）。
 - 实现调用宿主的 `agent.ctx.tools.restrict({ allow })`。宿主要求 `allow` 里的名字此刻已可继承，否则抛错。
 - 工具列表在每个 step 的 `agent/pre-step` 之前定格，所以限制必须更早生效：

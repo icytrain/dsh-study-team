@@ -138,6 +138,18 @@
                 - 每项摘录给出完整内部文件路径和页码/张号锚点；这些路径供 lead 内部使用。
                 - 找不到时明确说明搜索了哪些目录，不猜测资料内容。
                 - 只输出检索结果，不回答学习者的问题，不加学习建议或过程总结。
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
 
     - id: preset-study-executor
       name: '@deepseek-ai/dsh-agent-preset'
@@ -188,6 +200,18 @@
                 - 最终回复必须直接写在 assistant 文本中，不得调用工具或写文件来生成、组织或校验它。
                 - 使用学习者语言和正常 Markdown，完整回答当前 brief 的学习者请求，不添加路由、线程或 generation 信息。
                 - 不描述内部工作流，不输出原始工具诊断，不向学习者暴露 scratch 的绝对路径。
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: true
+              edit: true
+              applyPatch: true
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
           - id: tool-pwsh
             name: '@deepseek-ai/dsh-tool-pwsh'
             config:
@@ -233,3 +257,15 @@
                 - 完成后只用一行内部文本列出实际修改的文件；没有修改则说明无需更新。
                 - 权限拒绝或工具失败时不要尝试提权，不要修改其他目录；此类情况只输出以 `MEMORY_UPDATE_FAILED:` 开头的一行内部错误摘要，不得伪装成更新成功。
                 - 不向学习者暴露内部路径、诊断或这些指令。
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: false
+              edit: true
+              applyPatch: true
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false

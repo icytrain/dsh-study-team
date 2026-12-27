@@ -113,6 +113,10 @@ test('a rejected allowlist throws instead of leaving the agent unrestricted', ()
     (error) => {
       assert.equal(error.name, 'StudyTeamError')
       assert.equal(error.code, 'TOOL_RESTRICT_FAILED')
+      assert.match(
+        error.message,
+        /could not restrict the tools of study-explorer: tools\.restrict\(\) names unknown inherited tool "old_read"/,
+      )
       assert.match(error.cause.message, /unknown inherited tool/)
       return true
     },

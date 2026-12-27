@@ -12,6 +12,7 @@
 
 ### 修复
 
+- 工具白名单导致 explorer、executor 和 memory 在 Desktop 启动即失败：桌面端禁用宿主全局的文件与 shell 工具行，改由 preset 自己挂载，而白名单所需的 `tool-fs`/`tool-fs-search` 被移除了。现在按角色恢复挂载（executor 同时补上 `tool-fs-search`），并把宿主拒绝白名单时的原始原因写进错误信息。
 - 被中止（或其他未回答）的轮次并入下一轮时，隐藏标记此前会把这一轮本身替换掉：lead 看不到它的提问和工作，summarizer 又被告知不需要查它。现在标记只隐藏这一轮之前的内容，这一轮的消息和工具结果保留在 lead 的上下文里。
 - 被中止的恰好是会话第一轮时，下一轮开始会报 "surface replace: node 0 holds the system prompt" 并直接失败。宿主在第一轮内部才追加系统提示词，替换区间误把它当成了起点；现在替换区间永远不会包含开头的系统节点。
 
