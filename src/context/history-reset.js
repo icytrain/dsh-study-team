@@ -57,8 +57,14 @@ export class HistoryReset {
     // non-head surface node belongs to earlier turns (including earlier markers).
     // Unanswered turns right before this one stay visible as one big turn
     // (DESIGN §3.1): hide only what precedes them.
+    // The host appends the system prompt inside the first turn, after its
+    // turn/start. When that turn is carried, the head's seq is above the turn
+    // start; the head is never part of the range.
     const carried = await this.carriedTurns(session, turn)
-    const from = carried.length > 0 ? nodes.findIndex((seq) => seq > carried[0].startSeq) : hideFrom
+    const from =
+      carried.length > 0
+        ? nodes.findIndex((seq, index) => index >= hideFrom && seq > carried[0].startSeq)
+        : hideFrom
     if (from < 0) return { hidden: 0 }
 
     const startSeq = nodes[from]

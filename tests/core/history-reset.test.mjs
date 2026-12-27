@@ -141,6 +141,18 @@ const NOTICE_THEN_STOPPED = [
   [null, start(4)],
 ]
 
+// The host appends the system prompt inside the first turn, after its
+// turn/start. When that first turn is the aborted one, the head's seq is
+// above the turn start and must not be picked as the range start.
+const FIRST_TURN_STOP = [
+  [null, start(1)],
+  ['system/message', system()],
+  ['user/message', learner('question 1')],
+  ['tool/result', toolResult()],
+  [null, end(1, 'aborted')],
+  [null, start(2)],
+]
+
 async function resetAtTurnOne(script, turn) {
   const { events, nodes, types } = layout(script)
   const h = fixture(undefined, events)
@@ -300,4 +312,10 @@ test('unreadable history falls back to hiding everything before the current turn
     messages: [current],
   }))
   assert.deepEqual(h.appended[0].surfaceOp, { op: 'replace', startSeq: 5, endSeq: 10 })
+})
+
+test('the system head written inside the aborted first turn is never replaced', async () => {
+  const markerEvent = await resetAtTurnOne(FIRST_TURN_STOP, 2)
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
+  assert.deepEqual(markerEvent.sourceEventSeqs, [2, 3])
 })
