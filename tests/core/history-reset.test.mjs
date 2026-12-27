@@ -5,7 +5,7 @@ import { HistoryReset } from '../../src/context/history-reset.js'
 
 /** A lead session with one surfaced node of each kind, wired to a HistoryReset
  * that owns children according to `ownsChild`. */
-function fixture(ownsChild = () => false) {
+function fixture(ownsChild = () => false, sessionEvents = []) {
   let listener
   const ctx = {
     on: (event, callback, options) => {
@@ -26,6 +26,7 @@ function fixture(ownsChild = () => false) {
     id: 'lead-1',
     surface: { nodes: [0, 5, 8, 10] },
     eventAt: (seq) => ({ type: types.get(seq) }),
+    readEvents: async () => sessionEvents,
     append: (type, data, options) => {
       const event = { seq: 19, type, data, ...options }
       appended.push(event)
@@ -34,7 +35,123 @@ function fixture(ownsChild = () => false) {
   }
   const agent = { id: 'lead-1', session }
   new HistoryReset(ctx, { ownsChild })
-  return { listener: (...args) => listener(...args), agent, appended }
+  return { listener: (...args) => listener(...args), agent, appended, types }
+}
+
+// Raw lead Session log. Each entry is [seq, type, data], appended unless marked.
+const start = (turn) => (seq) => ({ seq, type: 'turn/start', data: { turn } })
+const system = () => (seq) => ({ seq, type: 'system/message', data: {} })
+const end = (turn, kind) => (seq) => ({
+  seq,
+  type: 'turn/end',
+  data: { turn, reason: { kind } },
+})
+const learner = (text) => (seq) => ({
+  seq,
+  type: 'user/message',
+  data: { role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } },
+})
+const reply = (turn, text) => (seq) => ({
+  seq,
+  type: 'assistant/message',
+  data: {
+    turn,
+    message: { role: 'assistant', content: [{ type: 'text', text }], source: { kind: 'model' } },
+  },
+})
+const toolResult = () => (seq) => ({ seq, type: 'tool/result', data: {} })
+const marker = () => (seq) => ({
+  seq,
+  type: 'user/message',
+  surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 },
+  data: { role: 'user', source: { kind: 'study-team-history-reset' } },
+})
+
+/** Lay out a scripted log: a list of [surfaceType, eventFactory] per seq. */
+function layout(script) {
+  const events = []
+  const nodes = []
+  const types = new Map()
+  script.forEach(([surfaceType, factory], index) => {
+    const seq = index
+    const event = factory(seq)
+    events.push(event)
+    if (surfaceType) {
+      nodes.push(seq)
+      types.set(seq, surfaceType)
+    }
+  })
+  return { events, nodes, types }
+}
+
+// Turn 1 answered; turn 2 aborted by the learner; turn 3 a transparent notice
+// turn; turn 4 the current learner turn. The marker of turn 2 already hides
+// turn 1, so the live surface starts at that marker.
+const STOPPED_THEN_CURRENT = [
+  ['system/message', system()],
+  [null, start(1)],
+  ['user/message', learner('question 1')],
+  ['assistant/message', reply(1, 'answer 1')],
+  [null, end(1, 'completed')],
+  [null, start(2)],
+  ['user/message', marker()],
+  ['user/message', learner('question 2')],
+  ['assistant/message', reply(2, 'working on 2')],
+  ['tool/result', toolResult()],
+  [null, end(2, 'aborted')],
+  [null, start(3)],
+  [null, end(3, 'completed')],
+  [null, start(4)],
+]
+
+// Turn 1 answered, turns 2 and 3 both aborted, turn 4 current.
+const TWO_STOPPED = [
+  ...STOPPED_THEN_CURRENT.slice(0, 10),
+  [null, end(2, 'aborted')],
+  [null, start(3)],
+  ['user/message', marker()],
+  ['user/message', learner('question 3')],
+  ['assistant/message', reply(3, 'working on 3')],
+  [null, end(3, 'aborted')],
+  [null, start(4)],
+]
+
+// Turn 2 aborted, turn 3 answered, turn 4 current.
+const STOPPED_THEN_ANSWERED = [
+  ...STOPPED_THEN_CURRENT.slice(0, 11),
+  [null, start(3)],
+  ['user/message', marker()],
+  ['user/message', learner('question 3')],
+  ['assistant/message', reply(3, 'answer 3')],
+  [null, end(3, 'completed')],
+  [null, start(4)],
+]
+
+// Turn 2 a transparent notice turn, turn 3 aborted, turn 4 current.
+const NOTICE_THEN_STOPPED = [
+  ...STOPPED_THEN_CURRENT.slice(0, 5),
+  [null, start(2)],
+  [null, end(2, 'completed')],
+  [null, start(3)],
+  ['user/message', marker()],
+  ['user/message', learner('question 3')],
+  ['assistant/message', reply(3, 'working on 3')],
+  ['tool/result', toolResult()],
+  [null, end(3, 'aborted')],
+  [null, start(4)],
+]
+
+async function resetAtTurnOne(script, turn) {
+  const { events, nodes, types } = layout(script)
+  const h = fixture(undefined, events)
+  h.agent.session.surface.nodes = nodes
+  for (const [seq, type] of types) h.types.set(seq, type)
+  const current = user('current')
+  await h.listener({ agent: h.agent, messages: [current], turn, step: 1 }, async () => ({
+    kind: 'enter',
+    messages: [current],
+  }))
+  return h.appended[0]
 }
 
 const user = (text, source = { kind: 'user' }) => ({
@@ -149,4 +266,38 @@ test('an owned memory agent message completes quietly without waking a learner t
   assert.deepEqual(decision, { kind: 'enter', messages: [] })
   assert.equal(called, false)
   assert.equal(h.appended.length, 0)
+})
+
+test('an aborted turn right before the current turn stays on the surface, transparent turns skipped', async () => {
+  const markerEvent = await resetAtTurnOne(STOPPED_THEN_CURRENT, 4)
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 6, endSeq: 9 })
+  assert.deepEqual(markerEvent.sourceEventSeqs, [6, 7, 8, 9])
+})
+
+test('two consecutive aborted turns are carried as one big turn', async () => {
+  const markerEvent = await resetAtTurnOne(TWO_STOPPED, 4)
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 6, endSeq: 14 })
+})
+
+test('an answered turn after an aborted one clears the context again', async () => {
+  const markerEvent = await resetAtTurnOne(STOPPED_THEN_ANSWERED, 4)
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 14 })
+})
+
+test('a transparent turn before the aborted one does not start the run', async () => {
+  const markerEvent = await resetAtTurnOne(NOTICE_THEN_STOPPED, 4)
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 8, endSeq: 11 })
+})
+
+test('unreadable history falls back to hiding everything before the current turn', async () => {
+  const h = fixture()
+  h.agent.session.readEvents = async () => {
+    throw new Error('log unavailable')
+  }
+  const current = user('current')
+  await h.listener({ agent: h.agent, messages: [current], turn: 2, step: 1 }, async () => ({
+    kind: 'enter',
+    messages: [current],
+  }))
+  assert.deepEqual(h.appended[0].surfaceOp, { op: 'replace', startSeq: 5, endSeq: 10 })
 })

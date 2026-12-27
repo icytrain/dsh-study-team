@@ -15,6 +15,7 @@ export function normalizeSessionEvents(events) {
           type: 'turn/start',
           turnId: data.turn,
           at: event.time,
+          seq: event.seq,
         })
         continue
       case 'turn/end':

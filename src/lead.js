@@ -87,7 +87,8 @@ export function apply(ctx, rawConfig = {}) {
       isConcurrencySafe: () => true,
       description:
         'Retrieve relevant earlier real learner messages and lead final replies. The complete uncapped transcript is ' +
-        'filtered by a one-shot summarizer; reasoning, tools, injections, and partial aborted replies are excluded.',
+        'filtered by a one-shot summarizer; reasoning, tools, injections, and partial aborted replies are excluded. ' +
+        'The unanswered turns immediately before the current turn are already in your context and not in the transcript.',
       parameters: {
         type: 'object',
         properties: {

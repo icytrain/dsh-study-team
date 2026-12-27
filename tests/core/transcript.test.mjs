@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   buildTranscript,
+  findCarriedTurns,
   formatTranscript,
   renderTranscript,
 } from '../../src/context/transcript.js'
@@ -175,4 +176,82 @@ test('tolerates malformed input', () => {
   assert.deepEqual(buildTranscript(undefined).turns, [])
   assert.deepEqual(buildTranscript([null, 5, { type: 'x' }]).turns, [])
   assert.deepEqual(buildTranscript([U('t1', '')]).turns, [])
+})
+
+test('the unanswered turns right before the current turn are excluded, transparent turns skipped', () => {
+  const events = [
+    S('t1'),
+    U('t1', 'question 1'),
+    A('t1', 'answer 1'),
+    E('t1', 'completed'),
+    S('t2'),
+    U('t2', 'question 2'),
+    A('t2', 'partial 2'),
+    E('t2', 'aborted'),
+    S('t3'),
+    E('t3', 'completed'),
+    S('t4'),
+    U('t4', 'question 4'),
+  ]
+  const t = buildTranscript(events, { currentTurnId: 't4' })
+  assert.deepEqual(t.turns, [
+    { id: 't1', status: 'completed', userMessages: ['question 1'], finalReply: 'answer 1' },
+  ])
+  // Without an explicit id the trailing unfinished turn is the current one.
+  assert.deepEqual(buildTranscript(events).turns, t.turns)
+  // An explicit null means there is no current turn, so nothing is carried;
+  // the transparent turn has no content and is left out either way.
+  assert.deepEqual(
+    buildTranscript(events, { currentTurnId: null }).turns.map((turn) => turn.id),
+    ['t1', 't2', 't4'],
+  )
+})
+
+test('an answered turn ends the run: earlier unanswered turns stay for the summarizer', () => {
+  const events = [
+    S('t1'),
+    U('t1', 'question 1'),
+    E('t1', 'aborted'),
+    S('t2'),
+    U('t2', 'question 2'),
+    A('t2', 'answer 2'),
+    E('t2', 'completed'),
+    S('t3'),
+    U('t3', 'question 3'),
+    E('t3', 'error'),
+    S('t4'),
+  ]
+  const t = buildTranscript(events, { currentTurnId: 't4' })
+  assert.deepEqual(
+    t.turns.map((turn) => [turn.id, turn.status]),
+    [
+      ['t1', 'aborted'],
+      ['t2', 'completed'],
+    ],
+  )
+})
+
+test('a completed turn without a final reply is unanswered and starts the run', () => {
+  const events = [S('t1'), U('t1', 'question 1'), E('t1', 'completed'), S('t2')]
+  assert.equal(buildTranscript(events, { currentTurnId: 't2' }).turns.length, 0)
+})
+
+test('findCarriedTurns returns the run in order with the seq of each turn start', () => {
+  const events = [
+    S('t1'),
+    A('t1', 'answer 1'),
+    E('t1', 'completed'),
+    { type: 'turn/start', turnId: 't2', seq: 5 },
+    U('t2', 'question 2'),
+    E('t2', 'aborted'),
+    { type: 'turn/start', turnId: 't3', seq: 9 },
+    E('t3', 'completed'),
+    { type: 'turn/start', turnId: 't4', seq: 12 },
+  ]
+  assert.deepEqual(
+    findCarriedTurns(events, { currentTurnId: 't4' }).map((turn) => [turn.id, turn.startSeq]),
+    [['t2', 5]],
+  )
+  assert.deepEqual(findCarriedTurns(events, { currentTurnId: 't2' }), [])
+  assert.deepEqual(findCarriedTurns(undefined, { currentTurnId: 't4' }), [])
 })

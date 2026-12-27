@@ -4,7 +4,7 @@
  * Pure module. Rebuilds previous lead turns from the original Session events.
  *
  * Normalised event input (the lead runtime adapts DSH session records to this shape):
- *   { type: 'turn/start', turnId }
+ *   { type: 'turn/start', turnId, seq? }
  *   { type: 'turn/end',   turnId, status }           status: completed | aborted | error | ...
  *   { type: 'user/message',      turnId, text, at? } real learner message
  *   { type: 'assistant/message', turnId, text, at?, part?: 'text'|'thinking' }
@@ -75,6 +75,26 @@ function isReal(event) {
  * @returns {{ turns: Array<{ id: string|null, status: string, userMessages: string[], finalReply: string|null, at?: unknown }> }}
  */
 export function buildTranscript(events, { currentTurnId = undefined } = {}) {
+  const { kept } = splitCarriedTurns(collectTurns(events), currentTurnId)
+  return {
+    turns: kept.map((t) => {
+      const completed = t.status === 'completed'
+      return {
+        id: t.id,
+        status: t.status,
+        userMessages: [...t.userMessages],
+        finalReply: completed ? t.lastAssistantText : null,
+        ...(t.at !== undefined ? { at: t.at } : {}),
+      }
+    }),
+  }
+}
+
+/**
+ * Collect the raw turn records of a normalised event stream, in order.
+ * Each has `{ id, status, startSeq?, at?, userMessages, lastAssistantText }`.
+ */
+function collectTurns(events) {
   const turns = []
   let current = null
   const ensure = (turnId) => {
@@ -99,6 +119,7 @@ export function buildTranscript(events, { currentTurnId = undefined } = {}) {
     if (type === 'turn/start') {
       const turn = ensure(turnId)
       turn.at = event.at
+      turn.startSeq = event.seq
       continue
     }
     if (type === 'turn/end') {
@@ -108,13 +129,6 @@ export function buildTranscript(events, { currentTurnId = undefined } = {}) {
     }
     if (type !== 'user/message' && type !== 'assistant/message') continue
 
-    if (
-      type === 'user/message' &&
-      currentTurnId !== undefined &&
-      currentTurnId !== null &&
-      turnId === currentTurnId
-    )
-      continue
     if (!isReal(event)) continue
     const text = textOf(event.text ?? event.content)
     if (!text) continue
@@ -128,25 +142,65 @@ export function buildTranscript(events, { currentTurnId = undefined } = {}) {
     }
   }
 
-  let list = turns
-  if (currentTurnId === undefined && list.length && list.at(-1).status === 'incomplete') {
-    list = list.slice(0, -1)
-  } else if (currentTurnId !== undefined && currentTurnId !== null) {
-    list = list.filter((t) => t.id !== currentTurnId)
+  return turns
+}
+
+/** Whether a turn ended with a real delivered final reply (DESIGN §3.1). */
+const isAnswered = (turn) => turn.status === 'completed' && turn.lastAssistantText !== null
+
+/** An internal notice that woke the lead and closed quietly: no content to keep. */
+const isTransparent = (turn) =>
+  turn.status === 'completed' && turn.lastAssistantText === null && turn.userMessages.length === 0
+
+/**
+ * Split turns into the current turn, the carried run and the turns the
+ * summarizer keeps (DESIGN §3.1, §4.1).
+ *
+ * The carried run is every consecutive unanswered turn right before the
+ * current turn, transparent turns skipped. It stops at the first answered
+ * turn: unanswered turns before that one go back to the summarizer.
+ *
+ * @returns {{ current: object|null, carried: object[], kept: object[] }}
+ *   `carried` is chronological; `kept` excludes the current turn and the run.
+ */
+export function splitCarriedTurns(turns, currentTurnId = undefined) {
+  const list = Array.isArray(turns) ? turns : []
+  let index = -1
+  if (currentTurnId === undefined) {
+    if (list.length && list.at(-1).status === 'incomplete') index = list.length - 1
+  } else if (currentTurnId !== null) {
+    index = list.findIndex((t) => t.id === currentTurnId)
+  }
+  if (index < 0) {
+    return { current: null, carried: [], kept: list.filter((turn) => !isTransparent(turn)) }
   }
 
-  return {
-    turns: list.map((t) => {
-      const completed = t.status === 'completed'
-      return {
-        id: t.id,
-        status: t.status,
-        userMessages: [...t.userMessages],
-        finalReply: completed ? t.lastAssistantText : null,
-        ...(t.at !== undefined ? { at: t.at } : {}),
-      }
-    }),
+  const carried = []
+  for (let i = index - 1; i >= 0; i--) {
+    const turn = list[i]
+    if (isTransparent(turn)) continue
+    if (isAnswered(turn)) break
+    carried.unshift(turn)
   }
+  // Transparent turns may sit between the carried ones, so drop by identity.
+  // They carry no content, so they never reach the summarizer either.
+  return {
+    current: list[index],
+    carried,
+    kept: list.filter((turn, i) => i !== index && !carried.includes(turn) && !isTransparent(turn)),
+  }
+}
+
+/**
+ * The unanswered turns whose work stays on the lead's model surface in the
+ * current turn (chronological), for `history-reset.js`.
+ *
+ * @param {Array<object>} events Normalised events, see the module header.
+ * @param {{ currentTurnId?: string|number|null }} [options]
+ * @returns {Array<{ id: string|number|null, status: string, startSeq?: number }>}
+ */
+export function findCarriedTurns(events, options = {}) {
+  return splitCarriedTurns(collectTurns(events), options.currentTurnId).carried
 }
 
 const STATUS_LABELS = {

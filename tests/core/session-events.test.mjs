@@ -3,8 +3,10 @@ import { test } from 'node:test'
 
 import {
   buildSessionTranscript,
+  normalizeSessionEvents,
   renderSessionTranscript,
 } from '../../src/context/session-events.js'
+import { findCarriedTurns } from '../../src/context/transcript.js'
 
 function turnStart(turn, time = turn * 100) {
   return { type: 'turn/start', time, data: { turn } }
@@ -100,4 +102,31 @@ test('long real history is not truncated', () => {
   const long = '历'.repeat(60_000)
   const transcript = buildSessionTranscript([turnStart(1), user(1, long), turnEnd(1, 'aborted')])
   assert.equal(transcript.turns[0].userMessages[0].length, 60_000)
+})
+
+test('unanswered turns right before the current turn stay out of the summarizer transcript', () => {
+  const events = [
+    turnStart(1),
+    user(1, '问题 1'),
+    assistant(1, 1, '回答 1'),
+    turnEnd(1),
+    turnStart(2),
+    user(2, '问题 2'),
+    assistant(2, 1, '未完成'),
+    turnEnd(2, 'aborted'),
+    turnStart(3),
+    turnEnd(3),
+    turnStart(4),
+    user(4, '问题 4'),
+  ]
+  for (const [index, event] of events.entries()) event.seq = index
+  const transcript = buildSessionTranscript(events, { currentTurn: 4 })
+  assert.deepEqual(transcript.turns, [
+    { id: 1, status: 'completed', userMessages: ['问题 1'], finalReply: '回答 1', at: 100 },
+  ])
+  const carried = findCarriedTurns(normalizeSessionEvents(events), { currentTurnId: 4 })
+  assert.deepEqual(
+    carried.map((turn) => [turn.id, turn.status, turn.startSeq]),
+    [[2, 'aborted', 4]],
+  )
 })
