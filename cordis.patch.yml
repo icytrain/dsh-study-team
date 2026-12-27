@@ -160,12 +160,6 @@
                 - grep
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
-            config:
-              read: true
-              readImage: false
-              write: false
-              edit: false
-              applyPatch: false
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
@@ -233,12 +227,6 @@
                 - pwsh
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
-            config:
-              read: true
-              readImage: false
-              write: true
-              edit: true
-              applyPatch: true
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
@@ -299,12 +287,6 @@
                 - apply_patch
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
-            config:
-              read: true
-              readImage: false
-              write: false
-              edit: true
-              applyPatch: true
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:

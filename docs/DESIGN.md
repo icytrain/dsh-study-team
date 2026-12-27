@@ -416,14 +416,15 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 
 各角色白名单及同 preset 内必需的 provider 行：
 
-| 角色             | `allow` 工具                                                                         | preset 自己挂载的 provider                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| study-lead       | `ask_summarizer`、`ask_explorer`、`ask_executor`、`list_executors`、`close_executor` | 无宿主工具行；五个工具由插件 lead 注册                                                             |
-| study-summarizer | 无                                                                                   | 无                                                                                                 |
-| study-explorer   | `read`、`glob`、`grep`                                                               | `tool-fs`（只启用 `read`）、`tool-fs-search`                                                       |
-| study-memory     | `read`、`glob`、`grep`、`edit`、`apply_patch`                                        | `tool-fs`（只启用 `read`/`edit`/`applyPatch`，不启用 `write`/`readImage`）、`tool-fs-search`       |
-| study-executor   | `read`、`glob`、`grep`、`write`、`edit`、`apply_patch`、`pwsh`                       | `tool-fs`（`read`/`write`/`edit`/`applyPatch`，不启用 `readImage`）、`tool-fs-search`、`tool-pwsh` |
+| 角色             | `allow` 工具                                                                         | preset 自己挂载的 provider               |
+| ---------------- | ------------------------------------------------------------------------------------ | ---------------------------------------- |
+| study-lead       | `ask_summarizer`、`ask_explorer`、`ask_executor`、`list_executors`、`close_executor` | 无宿主工具行；五个工具由插件 lead 注册   |
+| study-summarizer | 无                                                                                   | 无                                       |
+| study-explorer   | `read`、`glob`、`grep`                                                               | `tool-fs`、`tool-fs-search`              |
+| study-memory     | `read`、`glob`、`grep`、`edit`、`apply_patch`                                        | `tool-fs`、`tool-fs-search`              |
+| study-executor   | `read`、`glob`、`grep`、`write`、`edit`、`apply_patch`、`pwsh`                       | `tool-fs`、`tool-fs-search`、`tool-pwsh` |
 
+- 宿主工具行是否暴露某个工具完全由 `allow` 决定；行内 `config` 只保留行为设置（如 `tool-fs-search` 的采样上限、`tool-pwsh` 的后台任务与超时提升）。`tool-fs` 的 `read`/`readImage`/`write`/`edit`/`applyPatch` 暴露开关不再重复配置。
 - 所有 preset 的 `cua_run_code` 都不在 `allow` 里，因此对 study-team 模型不可见也不可调用。native root allow 只过滤工具，不移除 `dsh-cua` 注入系统提示的 Computer Use 说明段；本插件不清理该文字。
 - Lead 不保留任何宿主工具，包括寒暄场景；它只做检索、委托和线程管理。
 - Explorer 不读图片（`read_image`），图片内容只来自知识库构建阶段的文字转录。Executor 是唯一可以使用 shell 的角色。
