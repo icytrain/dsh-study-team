@@ -87,6 +87,14 @@ Lead 不采用 DSH 默认的“所有旧轮次持续进入模型输入”的方�
 - 下一轮开始时，本轮工作过程也对 lead 隐藏，但完整持久日志不删除。
 - 每个 turn 的真实事件仍可用于 summarizer、memory、审计和冷恢复。
 
+**例外：未被回答的轮次并入下一轮。** 从最近一个**已回答轮次**之后到当前轮为止，所有轮次视为一个大轮，工作过程对 lead 保持可见；一旦交付了完整的最终回复，上下文才清空。术语：
+
+- **已回答轮次**：`turn/end` 的 `reason.kind === 'completed'`，且该轮有实际交付的最终回复（与转录中 `finalReply` 非空同一判定）。lead 就 error 轮次交付了错误说明的，宿主记为 `completed`，同样算已回答（第 10.1 节）。
+- **未回答轮次**：其余所有轮次，包括 `aborted`、`error`、`blocked`、`max-tokens`，以及没有最终回复的 `completed`。
+- **透明轮次**：内部通知（如 `subagent-settled`）唤醒 lead 后不经模型调用直接关闭的轮次，`completed` 且没有真实学习者消息和最终回复。它既不打断上面的合并，也没有需要保留的内容。
+
+被并入的轮次对 lead **整体**可见：学习者消息、assistant 消息、tool call 和 tool result 都在当前轮的模型输入里，作为一个连续区间。合并的只包括紧挨当前轮之前的连续未回答轮次（中间的透明轮次跳过）；一旦之后有轮次被回答，更早的未回答轮次就回到“只进 summarizer”的常规状态。
+
 ### 3.2 实现机制
 
 DSH `0.4.0-rc.1` 没有受支持的“只读过滤完整请求历史”的钩子：
@@ -98,6 +106,9 @@ DSH `0.4.0-rc.1` 没有受支持的“只读过滤完整请求历史”的钩子
 
 - 在新 turn 开始时追加内部替换/隐藏事件，使以前轮次不再属于 lead 的模型可见 surface。
 - 具体触发点为 `agent/pre-step` 的 `step === 1`、历史派生之前；替换范围只覆盖以前 turn，不排除本 turn 刚准入的真实用户消息。
+- 存在第 3.1 节的合并轮次时，替换范围只覆盖合并轮次**之前**的 surface 节点：`endSeq` 是最早一个被合并轮次的首个 surface 节点的前一个节点，`startSeq` 仍是系统节点之后的第一个节点（没有系统节点时为首个节点）；被合并轮次的学习者消息、assistant 消息、tool call 和 tool result 原样留在 surface 上。系统节点之前没有可隐藏的内容时不追加标记。没有合并轮次时，替换范围覆盖当前轮之前的全部非系统节点。每个 turn 最多追加一个 `replace`，冷恢复重放结果相同。
+- 合并轮次由 `session.readEvents()` 从后往前按 `turn/start`、`turn/end` 判定，与 summarizer 转录共用同一个纯函数（`findCarriedTurns`）。读不到历史时退回“隐藏当前轮之前的全部节点”。
+- 只含内部通知的轮次走静默关闭路径，不追加隐藏标记（见 `history-reset.js` 的 `remaining.length === 0` 分支），因此透明轮次不会把待合并轮次的工作从 surface 上换掉。
 - 替换事件使用带固定说明的 `user/message`，来源为 `study-team-history-reset`。此时 `step/start` 尚未写入，使用 `system/message` 会在 cold open 时违反持久格式校验；固定说明会出现在模型输入中，但不属于真实学习者历史。
 - 原始事件不修改、不删除；Session 日志仍是 append-only。
 - 隐藏标记属于内部事件，不作为真实学习者消息或最终回复进入 summarizer/memory。
@@ -132,13 +143,15 @@ Summarizer 的输入由“当前检索需求 + 以前轮次的真实历史转录
 - tool call、tool result 和内部协议；
 - skill catalog、system reminder、helper 状态等合成注入；
 - surface replacement、compaction replacement 和 compaction 摘要；
-- 当前正在进行的 turn，因为 lead 已经直接拥有当前输入。
+- 当前正在进行的 turn，因为 lead 已经直接拥有当前输入；
+- 第 3.1 节并入当前轮的未回答轮次（紧挨当前轮之前的连续未回答轮次），因为它们已在 lead 的上下文里；透明轮次没有内容，同样不进转录。
 
 ### 4.2 中止与异常轮次
 
 - 学习者中止的轮次：保留该轮真实学习者消息，不包含中止前的部分 assistant 回复。
 - 不得把部分回复标为 `final reply`。
 - 其他非 completed 轮次同样不能把部分输出当成实际交付的最终回复。
+- 第 4.1 节的例外：紧挨当前轮之前的未回答轮次不进转录。它们位于某个已回答轮次之后时，才按上述规则保留学习者消息。
 - 转录按真实时间和 turn 顺序组织，并可标注轮次状态，避免把未回答消息与已回答消息混淆。
 
 ### 4.3 Compaction 后的历史来源
