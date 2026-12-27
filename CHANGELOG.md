@@ -7,6 +7,7 @@
 ### 变更
 
 - 适配 DSH `0.4.0-rc.1`：`engines.dsh` 从 `^0.3.0-rc.5` 升为 `^0.4.0-rc.1`。旧声明不满足新宿主，DSH 启动时会直接跳过本插件，表现为 preset 消失。
+- lead 和 executor 不再各自挂一份隔离的 compaction。五个 preset 都直接继承 DSH 默认的自动 compaction 和 tool-result pruning；此前 lead 和 executor 上同时存在宿主的全局实例和插件自己的实例，两份配置相同，属于重复挂载。
 
 ## [2.3.3] - 2026-12-26
 

@@ -104,16 +104,16 @@ DSH `0.4.0-rc.1` 没有受支持的“只读过滤完整请求历史”的钩子
 - 界面不删除原始聊天记录。
 - 冷恢复通过重放日志恢复相同的模型可见 surface。
 - 替换区间必须保持 tool-call/tool-result 配对完整，并保护初始 system 节点。
-- 历史隐藏必须在 lead compaction 计价之前完成，避免先对即将隐藏的历史做无效压缩。compaction 插件在加载时就注册了 `agent/pre-step` 监听，因此本插件的监听必须以 `prepend` 注册。
+- 历史隐藏必须在 compaction 计价之前完成，避免先对即将隐藏的历史做无效压缩。宿主的 compaction 插件在加载时就注册了 `agent/pre-step` 监听，因此本插件的监听必须以 `prepend` 注册。
 - 替换事件的 `source.kind` 不得为 `plugin` 或 `compact-checkpoint`：这两种来源在追加时被接受，却会在冷打开日志时校验失败。
 - 隐藏标记以 `user/message` 落盘，属于内部事件。summarizer 与 memory 取学习者消息时，必须同时要求该事件是 surface 追加（非替换）且 `source.kind === 'user'`。
 
 ### 3.3 Lead compaction
 
-- lead 保留自动 compaction 与必要的 tool-result pruning，作为**单个长回合**的保险。
-- 跨轮历史由上述 surface replacement 隔离，compaction 只负责单个长回合内部。
+- 插件不在任何 preset 里单独挂 compaction。五个 preset 都继承 DSH 基础 bundle 全局挂载的自动 compaction 与 tool-result pruning，配置和压缩形态随 DSH 版本，插件不覆盖。
+- 对 lead 而言，这份 compaction 只是**单个长回合**的保险：跨轮历史由上述 surface replacement 隔离，compaction 只负责单个长回合内部。
 - 当前轮过长、工具结果过大或模型确认 context overflow 时，仍按 DSH 能力处理。
-- executor 也启用自动 compaction，见第 8 节。
+- executor 见第 8 节；summarizer 见第 4.4 节。
 
 ## 4. Summarizer 的历史转录契约
 
@@ -152,6 +152,7 @@ Summarizer 的输入由“当前检索需求 + 以前轮次的真实历史转录
 - 转录输入不设字符截断，输出也不设字符上限。
 - 不静默丢弃最早历史，不擅自增加其他字符上限。
 - 若完整输入超过 summarizer 模型上下文，明确返回错误，不自动分段、不自动换模型、不自动降级截断。
+- 宿主的 compaction 不会缩短这份转录：它是 summarizer Session 里唯一一条尚未被回答的输入，没有可压缩的已回答历史。超限只能按上一条处理。
 - lead 把它记入 brief 的“检索缺口”，executor 据此说明假设和限制并尽力回答；不暴露原始诊断。
 
 ## 5. Executor brief 与回复交付
@@ -336,7 +337,7 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 
 ## 8. Executor 长线程与模型路由
 
-- Executor 启用自动 compaction，以支持长期复用。
+- Executor 继承宿主默认的自动 compaction，以支持长期复用；插件不单独配置，压缩后的线程形态随 DSH 版本。
 - 新 helper（summarizer、explorer、memory、executor）创建时继承 lead 当前模型路由。
 - 已存在 executor 后续保持其自身 Session 的模型路由；lead 后来切换模型时，不强制切换旧 executor。
 - 权限跟随 lead 与模型路由是两个独立规则。
@@ -714,7 +715,7 @@ docs/
 - `memory runtime`：工作区队列、读屏障、中止消息暂存和 120 秒生命周期。
 - `memory state`：等待结算的中止消息的持久存储（第 11.4 节）。
 - `settings`：学习者撰写的助教人设。
-- `cordis.patch.yml`：五个 preset、Markdown prompt、工具组合和 compaction。
+- `cordis.patch.yml`：五个 preset、Markdown prompt 和工具组合。
 
 可配置默认值：
 
