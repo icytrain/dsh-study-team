@@ -108,7 +108,7 @@ DSH `0.4.0-rc.1` 没有受支持的“只读过滤完整请求历史”的钩子
 
 - 在新 turn 开始时追加内部替换/隐藏事件，使以前轮次不再属于 lead 的模型可见 surface。
 - 具体触发点为 `agent/pre-step` 的 `step === 1`、历史派生之前；替换范围只覆盖以前 turn，不排除本 turn 刚准入的真实用户消息。
-- 存在第 3.1 节的合并轮次时，替换范围的 `startSeq` 取最早一个被合并轮次的 `turn/start` 之后的第一个 surface 节点，`endSeq` 仍是最后一个 surface 节点；没有合并轮次时与以前一致。每个 turn 仍只追加一个 `replace`，冷恢复重放结果相同。
+- 存在第 3.1 节的合并轮次时，替换范围只覆盖合并轮次**之前**的 surface 节点：`endSeq` 是最早一个被合并轮次的首个 surface 节点的前一个节点，`startSeq` 仍是系统节点之后的第一个节点（没有系统节点时为首个节点）；被合并轮次的学习者消息、assistant 消息、tool call 和 tool result 原样留在 surface 上。系统节点之前没有可隐藏的内容时不追加标记。没有合并轮次时，替换范围覆盖当前轮之前的全部非系统节点。每个 turn 最多追加一个 `replace`，冷恢复重放结果相同。
 - 合并轮次由 `session.readEvents()` 从后往前按 `turn/start`、`turn/end` 判定，与 summarizer 转录共用同一个纯函数（`findCarriedTurns`）。读不到历史时退回“隐藏当前轮之前的全部节点”。
 - 只含内部通知的轮次走静默关闭路径，不追加隐藏标记（见 `history-reset.js` 的 `remaining.length === 0` 分支），因此透明轮次不会把待合并轮次的工作从 surface 上换掉。
 - 替换事件使用带固定说明的 `user/message`，来源为 `study-team-history-reset`。此时 `step/start` 尚未写入，使用 `system/message` 会在 cold open 时违反持久格式校验；固定说明会出现在模型输入中，但不属于真实学习者历史。

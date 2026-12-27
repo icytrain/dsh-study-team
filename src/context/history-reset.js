@@ -56,20 +56,27 @@ export class HistoryReset {
     // At step 1 the current user message is still claimed inbox input, so every
     // non-head surface node belongs to earlier turns (including earlier markers).
     // Unanswered turns right before this one stay visible as one big turn
-    // (DESIGN §3.1): hide only what precedes them.
+    // (DESIGN §3.1): the range hides only what precedes them, and they keep
+    // their place on the surface.
     // The host appends the system prompt inside the first turn, after its
     // turn/start. When that turn is carried, the head's seq is above the turn
     // start; the head is never part of the range.
     const carried = await this.carriedTurns(session, turn)
-    const from =
-      carried.length > 0
-        ? nodes.findIndex((seq, index) => index >= hideFrom && seq > carried[0].startSeq)
-        : hideFrom
-    if (from < 0) return { hidden: 0 }
+    let hideTo = nodes.length - 1
+    if (carried.length > 0) {
+      const carriedFrom = nodes.findIndex(
+        (seq, index) => index >= hideFrom && seq > carried[0].startSeq,
+      )
+      // Nothing of the carried turn is on the surface (it was replaced before):
+      // hide everything as if nothing were carried.
+      if (carriedFrom > hideFrom) hideTo = carriedFrom - 1
+      else if (carriedFrom >= 0) return { hidden: 0, carried: carried.length }
+    }
+    if (hideTo < hideFrom) return { hidden: 0 }
 
-    const startSeq = nodes[from]
-    const endSeq = nodes[nodes.length - 1]
-    const shadowed = nodes.slice(from)
+    const startSeq = nodes[hideFrom]
+    const endSeq = nodes[hideTo]
+    const shadowed = nodes.slice(hideFrom, hideTo + 1)
     const event = session.append(
       'user/message',
       {

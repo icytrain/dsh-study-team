@@ -282,13 +282,14 @@ test('an owned memory agent message completes quietly without waking a learner t
 
 test('an aborted turn right before the current turn stays on the surface, transparent turns skipped', async () => {
   const markerEvent = await resetAtTurnOne(STOPPED_THEN_CURRENT, 4)
-  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 6, endSeq: 9 })
-  assert.deepEqual(markerEvent.sourceEventSeqs, [6, 7, 8, 9])
+  // Only turn 1's nodes (2, 3) are hidden; the aborted turn 2 stays visible.
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
+  assert.deepEqual(markerEvent.sourceEventSeqs, [2, 3])
 })
 
 test('two consecutive aborted turns are carried as one big turn', async () => {
   const markerEvent = await resetAtTurnOne(TWO_STOPPED, 4)
-  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 6, endSeq: 14 })
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
 })
 
 test('an answered turn after an aborted one clears the context again', async () => {
@@ -298,7 +299,7 @@ test('an answered turn after an aborted one clears the context again', async () 
 
 test('a transparent turn before the aborted one does not start the run', async () => {
   const markerEvent = await resetAtTurnOne(NOTICE_THEN_STOPPED, 4)
-  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 8, endSeq: 11 })
+  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
 })
 
 test('unreadable history falls back to hiding everything before the current turn', async () => {
@@ -314,8 +315,16 @@ test('unreadable history falls back to hiding everything before the current turn
   assert.deepEqual(h.appended[0].surfaceOp, { op: 'replace', startSeq: 5, endSeq: 10 })
 })
 
-test('the system head written inside the aborted first turn is never replaced', async () => {
-  const markerEvent = await resetAtTurnOne(FIRST_TURN_STOP, 2)
-  assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
-  assert.deepEqual(markerEvent.sourceEventSeqs, [2, 3])
+test('an aborted first turn has nothing before it, so no marker is appended', async () => {
+  const { events, nodes, types } = layout(FIRST_TURN_STOP)
+  const h = fixture(undefined, events)
+  h.agent.session.surface.nodes = nodes
+  for (const [seq, type] of types) h.types.set(seq, type)
+  const current = user('current')
+  const decision = await h.listener(
+    { agent: h.agent, messages: [current], turn: 2, step: 1 },
+    async () => ({ kind: 'enter', messages: [current] }),
+  )
+  assert.deepEqual(decision.messages, [current])
+  assert.deepEqual(h.appended, [])
 })
