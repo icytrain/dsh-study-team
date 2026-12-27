@@ -14,7 +14,7 @@ Study Team 是 DeepSeek Harness（DSH）的课程学习插件，提供课程知�
 
 ## 前置要求
 
-- DeepSeek Harness `0.3.0-rc.5`（开发与验证基线）。
+- DeepSeek Harness `0.4.0-rc.1`（开发与验证基线）。
 - Windows Desktop 是当前主要验证环境。
 - 构建知识库或执行 Python 时需要 `uv`；依赖由脚本通过 `uv run` 和 PEP 723 管理，不需要手动 `pip install`。
 - 一个可用的模型提供商配置。

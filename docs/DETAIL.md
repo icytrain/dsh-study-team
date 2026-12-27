@@ -36,6 +36,6 @@ Study Team 是 DeepSeek Harness 的课程学习插件，提供课程知识库、
 - `knowledge_base/` 保存课程笔记与原文提取，`memory/` 保存学习状态。
 - `.study-scratch/` 保存脚本、计算产物和 uv 缓存，`.study-team/` 保存内部注册状态。
 - 不迁移旧对话、memory、scratch、知识库或插件配置；旧知识库需要备份后重建。
-- 基线环境为 DSH `0.3.0-rc.5` / Windows，知识库与 Python 操作需要 `uv`。
+- 基线环境为 DSH `0.4.0-rc.1` / Windows，知识库与 Python 操作需要 `uv`。
 
 桌面端界面行为需要人工确认，清单见 [GUI_CHECKLIST.md](GUI_CHECKLIST.md)。
