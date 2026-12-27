@@ -52,7 +52,34 @@
   - 不写只为消耗变量而写的空断言（`assert.ok(x)`）。要么断言该变量的具体内容，要么删掉这个变量。
 - 换行符统一为 LF，由 `.gitattributes` 保证，不需要额外配置。
 
-## 3. 提交
+## 3. 临时目录、Shell 与文件操作规范
+
+### 3.1 临时目录
+
+- 临时脚本和中间产物一律放系统临时目录，不放仓库内任何位置，永不提交。
+- 每个任务在系统临时目录下建一个自己的子目录（例如用 `mkdtemp`），避免和其他任务互相覆盖。
+- 获取系统临时目录：Node.js 用 `os.tmpdir()`，PowerShell 用 `$env:TEMP`，Git Bash 用 `/tmp`。
+
+### 3.2 Shell 与脚本
+
+- 执行命令前确认当前工具使用的 Shell 及其版本。
+- 优先使用当前 Shell；确实需要跨 Shell 执行脚本时，先确认目标解释器可用。注意 `bash` 可能指向 WSL 而非 Git Bash，PowerShell 7 也不一定存在。
+- 不用 `bash -c`、`pwsh -Command`、`node -e` 传递复杂脚本，避免多层引号、转义和变量展开。写成 `.sh`、`.ps1` 或 `.mjs` 文件，放进本任务的临时子目录再执行。
+- 使用 Git Bash 时，注意 MSYS 会自动转换传给 Windows 原生程序的路径参数。
+- 使用 PowerShell 时，注意：
+  - 变量名不区分大小写，禁止赋值 `$HOME`、`$PID`、`$Host`、`$Input`、`$Args`、`$Matches`、`$Profile` 等内置变量。
+  - 转义符是反引号而不是反斜杠。访问属性写 `"$($obj.Name)"`。
+  - 操作具体文件时优先用 `-LiteralPath`，避免路径中的 `[]` 被当成通配符。
+  - `$LASTEXITCODE` 只对外部程序生效，外部程序执行后检查它，不靠 `try/catch` 捕获非零退出码。
+  - PowerShell 5 不支持 `&&`、`||`、`??`、`?.` 和三元运算符。
+
+### 3.3 文件操作
+
+- 修改源码优先使用 Agent 提供的文件编辑工具，避免 Shell 重定向意外改变编码和换行符。
+- 复杂的文本处理、批量修改和 JSON 操作用 Node.js。
+- 删除文件时不直接执行删除命令：写成带 `--dry-run` 的脚本放进临时子目录，先核对脚本内容和 dry-run 输出，再真正执行。
+
+## 4. 提交
 
 - 直接在 `main` 上提交，不建功能分支。`npm test` 通过后 agent 可以自行 commit，不必先问用户。
 - 提交信息全英文，格式是 `type: subject`：`type` 后跟冒号和一个空格，`subject` 小写开头，不加 scope。`type` 只能是 `feat`、`fix`、`docs`、`test`、`ci`、`chore`、`refactor`、`perf`。
@@ -60,14 +87,14 @@
 - 提交前运行 `node scripts/check-commits.mjs HEAD` 校验刚写的提交信息；一次校验多个提交用 `node scripts/check-commits.mjs --range <起点>..HEAD`。
 - **不设本地 git hook**，格式靠上面的脚本和 CI 把关。已推送的不合规提交不改写历史，在汇报里说明。
 
-## 4. 推送、tag 与历史
+## 5. 推送、tag 与历史
 
 - **push 前必须向用户确认**，每一次推送都是。`npm run release` 会推送 `main` 和 tag，所以运行它之前同样要先得到用户确认。
 - 不 force push，不改写已推送的历史（不 amend、不 rebase 已推送的提交）。
 - 未被用户要求时不打 tag、不创建 GitHub Release。发布只通过 `npm run release`。
 - 旧 tag（含轻量 tag）和 `v1`、`v2` 分支原样保留，不迁移、不删除。
 
-## 5. CI
+## 6. CI
 
 - 日常 CI（`.github/workflows/ci.yml`）在 push 到 `main` 和开 PR 时运行：`npm test`（含 Biome 检查）、本次 push 每个提交的格式校验。PR 额外校验标题是否符合 `type: subject`。环境是 `windows-latest` 加 Node 26。
 - 发布 CI（`.github/workflows/release.yml`）只在推送 `v*` tag 时运行，检查以下四项后打包并创建 Release：
@@ -78,7 +105,7 @@
 - Release 说明取自 `CHANGELOG.md` 对应小节，不自动生成。
 - 日常 CI 失败的提交要尽快修正。工作流文件无法在本地验证，改动后在 push 之后到 GitHub Actions 里确认结果。
 
-## 6. 发布
+## 7. 发布
 
 - 命令是 `npm run release -- patch`、`minor` 或 `major`，可加 `--dry-run` 只打印将要做什么而不改动任何东西。
 - 以下条件任一不满足就中止，且不做任何改动：工作区干净；在 `main` 上；`git fetch` 后与 `origin/main` 一致；`CHANGELOG.md` 的"未发布"小节非空。
@@ -86,9 +113,3 @@
 - 它**不在本地**重跑 `npm test` 和提交格式校验：`HEAD` 与 `origin/main` 一致意味着 push 时的 CI 已经跑过，发布 CI 还会再跑一次。
 - 每个改变行为或用户可见内容的提交（通常是 `feat`、`fix`、`perf`），在同一个提交里更新 `CHANGELOG.md` 的"未发布"小节。"未发布"为空时发布中止。
 - `CHANGELOG.md` 用中文，遵循 Keep a Changelog 格式，从 2.2.6 之后的版本开始，不回填已发布版本的历史。
-
-## 7. 临时文件
-
-- 临时脚本和中间产物一律放 `.tmp/`（已被 git 忽略），不放仓库其他位置。
-- 任务结束前删除自己创建的临时文件，永不提交。
-- 删除文件（包括清理 `.tmp/`）时不直接执行删除命令：写成带 `--dry-run` 的脚本放在 `.tmp/`，先核对脚本内容和 dry-run 输出，再真正执行。
