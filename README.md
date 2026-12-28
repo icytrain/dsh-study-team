@@ -21,16 +21,19 @@ Study Team 是 DeepSeek Harness（DSH）的课程学习插件，提供课程知�
 
 ## 安装插件与 skill
 
-从 [GitHub Releases](https://github.com/icytrain/dsh-study-team/releases) 下载对应版本的 `icytrain-dsh-study-team-<版本>.tgz`，放在一个不会再移动的位置。tgz 自带安装脚本，先解压再执行：
+从 [GitHub Releases](https://github.com/icytrain/dsh-study-team/releases) 下载对应版本的 `icytrain-dsh-study-team-<版本>.tgz`，放在一个不会再移动的位置。tgz 自带安装脚本，先在当前 PowerShell 窗口设置环境变量，再解压并执行：
 
 ```powershell
-tar -xzf <tgz的绝对路径>
-node package/scripts/install-profile.mjs --profile desktop --tgz <tgz的绝对路径>
+$env:DSH_STUDY_TEAM_TGZ = 'D:\packages\icytrain-dsh-study-team-<版本>.tgz'
+tar -xzf $env:DSH_STUDY_TEAM_TGZ
+node package/scripts/install-profile.mjs --profile desktop --tgz $env:DSH_STUDY_TEAM_TGZ
 ```
+
+环境变量只对当前 PowerShell 窗口有效；重新打开终端后需要再次设置。
 
 DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入用户 PATH，之后重新打开终端；用 `dsh --version` 确认）。
 
-`--tgz` 不能省。不带它时脚本把**解压出的 `package/` 目录**交给 DSH，DSH 链接到这个目录，删掉它插件就失效。带上它时 DSH 记录的是 tgz 的路径，并把包内容复制进 profile，所以脚本跑完后解压出的 `package/` 目录可以删除；需要保留的是 tgz 本身，升级或重装时还会用到它。
+`--tgz` 不能省，即使已经设置了环境变量。不带它时脚本把**解压出的 `package/` 目录**交给 DSH，DSH 链接到这个目录，删掉它插件就失效。带上它时 DSH 记录的是 tgz 的路径，并把包内容复制进 profile，所以脚本跑完后解压出的 `package/` 目录可以删除；需要保留的是 tgz 本身，升级或重装时还会用到它。
 
 脚本会先移除旧条目再安装插件，并把包内的 `skills/course-knowledge-base/` 同步到 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。如果个人 skill 目录中已有同名 skill：内容与包内一致时不做改动；不一致时先把它移到 DSH 目录下的 `skill-backups\course-knowledge-base-<时间戳>`，再写入新版本（备份放在 skills 目录之外，不会被 DSH 当成 skill 加载）。命令可以重复执行；升级或更换 tgz 位置也使用同一条命令。脚本和 DSH 用同一条规则确定目录：设置了 `DSH_HOME` 就用它，否则用 `%USERPROFILE%\.dsh`。
 
