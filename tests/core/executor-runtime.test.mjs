@@ -96,7 +96,7 @@ async function harness(t, options = {}) {
             kind: 'child',
             id: 'child-1',
             mode: 'continuable',
-            label: 'study answer v2: integrals',
+            label: 'Study Executor: integrals',
           },
         ],
     },
@@ -133,6 +133,7 @@ test('initial answer creates one persistent generation and returns text with its
   assert.ok(h.calls.runs[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')))
   assert.equal(h.calls.runs[0].preserveText, true)
   assert.equal((await h.runtime.list(h.agent)).length, 1)
+  assert.equal(h.calls.runs[0].label, 'Study Executor: integrals')
 })
 
 test('plain Markdown with code blocks is delivered byte-for-byte without any continuation round', async (t) => {
@@ -241,6 +242,23 @@ test('an existing generation continues after cwd/preset/catalog validation', asy
   assert.ok(
     h.calls.continuations[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')),
   )
+})
+
+test('a previous executor label is unavailable and replaced on the next explicit call', async (t) => {
+  const h = await harness(t, { runs: ['first', 'replacement'] })
+  await ask(h, 'first')
+  h.runtime.ctx.subagents.listDescendants = async () => [
+    {
+      kind: 'child',
+      id: 'child-1',
+      mode: 'continuable',
+      label: 'study answer v2: integrals',
+    },
+  ]
+  await assert.rejects(ask(h, 'again'), (error) => error.code === 'EXECUTOR_UNAVAILABLE')
+  const replacement = await ask(h, 'new')
+  assert.equal(replacement.entry.generation, 2)
+  assert.equal(replacement.reason, 'unavailable')
 })
 
 test('blank answers fail with EXECUTOR_EMPTY_ANSWER on both routes and keep the thread', async (t) => {

@@ -18,6 +18,31 @@ const patch = readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8')
 
 const PRESETS = ['lead', 'summarizer', 'explorer', 'executor', 'memory']
 
+/** User-visible preset names and descriptions. */
+const PRESET_COPY = Object.freeze({
+  'study-lead': {
+    name: 'Study Lead',
+    description: '隔离每个学习者回合，协调上下文，并把学科推理委派给答题代理。',
+  },
+  'study-summarizer': {
+    name: 'Study Summarizer',
+    description: '按一次具体的上下文需求，从以往学习者与主代理的真实对话中筛选并忠实保留相关内容。',
+  },
+  'study-explorer': {
+    name: 'Study Explorer',
+    description: '只读检索 knowledge_base/ 和 memory/，返回有出处的资料摘录。',
+  },
+  'study-executor': {
+    name: 'Study Executor',
+    description:
+      '基于转交的上下文进行学科推理，直接用 Markdown 作答，并在限定目录内运行 Python 脚本。',
+  },
+  'study-memory': {
+    name: 'Study Memory',
+    description: '增量维护简洁、基于证据的学习状态，在同一工作区内共享。',
+  },
+})
+
 /** Native root allowlists the five presets must declare in the patch. */
 const EXPECTED_ALLOWLISTS = Object.freeze({
   'study-lead': [
@@ -85,6 +110,17 @@ test('cordis.patch.yml is a patch list containing the five presets', () => {
       patch,
       new RegExp(`- id: preset-study-${preset}\\b`),
       `missing preset-study-${preset}`,
+    )
+  }
+})
+
+test('preset roster shows the unified names and Chinese descriptions', () => {
+  for (const [preset, copy] of Object.entries(PRESET_COPY)) {
+    const block = presetBlock(preset)
+    assert.ok(block.includes(`\n        name: ${copy.name}\n`), `${preset} display name drifted`)
+    assert.ok(
+      block.includes(`\n        description: '${copy.description}'\n`),
+      `${preset} description drifted`,
     )
   }
 })

@@ -17,8 +17,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: study-lead
-        name: Study lead
-        description: 'Isolates each learner turn, brokers context, and delegates subject-matter thinking.'
+        name: Study Lead
+        description: '隔离每个学习者回合，协调上下文，并把学科推理委派给答题代理。'
         order: 10
         plugins:
           - id: persona
@@ -82,8 +82,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: study-summarizer
-        name: Study summarizer
-        description: 'Filters faithful earlier learner/lead turns for one specific context need.'
+        name: Study Summarizer
+        description: '按一次具体的上下文需求，从以往学习者与主代理的真实对话中筛选并忠实保留相关内容。'
         order: 11
         plugins:
           - id: persona
@@ -120,8 +120,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: study-explorer
-        name: Study explorer
-        description: 'Searches knowledge_base/ and memory/ read-only and returns grounded source excerpts.'
+        name: Study Explorer
+        description: '只读检索 knowledge_base/ 和 memory/，返回有出处的资料摘录。'
         order: 12
         plugins:
           - id: persona
@@ -168,8 +168,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: study-executor
-        name: Study executor
-        description: 'Reasons with brokered context, answers in direct Markdown, and runs scoped Python scripts.'
+        name: Study Executor
+        description: '基于转交的上下文进行学科推理，直接用 Markdown 作答，并在限定目录内运行 Python 脚本。'
         order: 13
         plugins:
           - id: persona
@@ -238,8 +238,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: study-memory
-        name: Study memory
-        description: 'Incrementally maintains concise, evidence-based learning state shared within a workspace.'
+        name: Study Memory
+        description: '增量维护简洁、基于证据的学习状态，在同一工作区内共享。'
         order: 14
         plugins:
           - id: persona

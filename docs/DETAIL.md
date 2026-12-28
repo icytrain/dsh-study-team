@@ -14,7 +14,7 @@ Study Team 是 DeepSeek Harness 的课程学习插件，提供课程知识库、
 
 1. 从 GitHub Releases 下载 `icytrain-dsh-study-team-<版本>.tgz`，解压后执行包内安装脚本 `node package/scripts/install-profile.mjs --profile desktop --tgz <tgz的绝对路径>`；脚本会同时安装插件和课程知识库 skill。
 2. 在标准/编程 Session 中使用 `/course-knowledge-base` 构建或更新知识库。
-3. 新建 Session 并选择 **Study lead**，开始学习问答。
+3. 新建 Session 并选择 **Study Lead**，开始学习问答。
 
 完整的安装、配置、目录和升级说明见仓库根目录的 [README.md](../README.md)。
 

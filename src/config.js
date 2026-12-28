@@ -55,10 +55,10 @@ export function resolveSettings(config = {}) {
 }
 
 export const LABELS = Object.freeze({
-  summarizer: 'study summary v2',
-  explorer: 'study lookup v2',
-  memory: 'study memory v2',
-  executorPrefix: 'study answer v2',
+  summarizer: 'Study Summarizer',
+  explorer: 'Study Explorer',
+  memory: 'Study Memory',
+  executorPrefix: 'Study Executor',
 })
 
 export const DEFAULT_SEARCH_ROOTS = Object.freeze(['knowledge_base', 'memory'])

@@ -34,11 +34,11 @@ DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入
 
 脚本会先移除旧条目再安装插件，并把包内的 `skills/course-knowledge-base/` 同步到 `%USERPROFILE%\.dsh\skills\course-knowledge-base\`。如果个人 skill 目录中已有同名 skill：内容与包内一致时不做改动；不一致时先把它移到 DSH 目录下的 `skill-backups\course-knowledge-base-<时间戳>`，再写入新版本（备份放在 skills 目录之外，不会被 DSH 当成 skill 加载）。命令可以重复执行；升级或更换 tgz 位置也使用同一条命令。脚本和 DSH 用同一条规则确定目录：设置了 `DSH_HOME` 就用它，否则用 `%USERPROFILE%\.dsh`。
 
-安装完成后重启 DSH，新建 Session，确认可以选择 **Study lead**，并能调用 `/course-knowledge-base`。
+安装完成后重启 DSH，新建 Session，确认可以选择 **Study Lead**，并能调用 `/course-knowledge-base`。
 
 注意：DSH 按绝对路径记录本地插件，安装时记下的是 tgz 的位置。tgz 移动或改名后，DSH 会找不到插件，在新位置重新执行上面的安装命令并重启即可。
 
-插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study lead**，其余四个用于内部协作和诊断。
+插件提供五个 preset：`study-lead`、`study-summarizer`、`study-explorer`、`study-executor`、`study-memory`。日常使用只需要选择 **Study Lead**，其余四个用于内部协作和诊断。
 
 ## 课程知识库 skill
 
@@ -56,7 +56,7 @@ DSH 自带的命令行需要已在 PATH 中（Windows 上由 DSH 桌面端加入
 
 ### 2. 构建课程知识库
 
-建议在**标准/编程 Session**中运行知识库 skill，而不是让 Study lead 负责构建：
+建议在**标准/编程 Session**中运行知识库 skill，而不是让 Study Lead 负责构建：
 
 ```text
 /course-knowledge-base @D:\courses\calculus\materials
@@ -78,7 +78,7 @@ Skill 会在完成前运行结构自检；如有无法识别的图片、页面�
 
 ### 3. 开始学习问答
 
-新建 Session，选择 **Study lead**，然后直接提问，例如：
+新建 Session，选择 **Study Lead**，然后直接提问，例如：
 
 ```text
 请解释广义积分的比较判别法，并用第 20 讲中的一个例子说明。
@@ -115,7 +115,7 @@ Lead 会在第一批并行获取相关记忆与历史，课程资料按需同批
 
 保存后 DSH 在下一次模型调用时读取新值；没有生效时重启 DSH。留空或不写该条目则不添加任何内容。
 
-插件把你写的内容原样插在 Study lead 系统提示词中人设的最前面，位于插件自身的职责、检索和交付规则之前。只写风格和教学偏好即可；lead 会把其中与当前任务相关的要点写入 executor brief，由 executor 按此口吻回答。
+插件把你写的内容原样插在 Study Lead 系统提示词中人设的最前面，位于插件自身的职责、检索和交付规则之前。只写风格和教学偏好即可；lead 会把其中与当前任务相关的要点写入 executor brief，由 executor 按此口吻回答。
 
 这个条目属于你的 profile，升级插件不会覆盖它。
 

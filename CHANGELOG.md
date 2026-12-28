@@ -8,6 +8,7 @@
 
 - 调整 lead 与 explorer 的提示词：lead 首批检索中的 `ask_explorer` 不再限定只查 `memory/`，改为在课程资料和记忆中查找相关信息；explorer 不再被提示可以接收其他工作目录，只按 lead 要求或默认的 `knowledge_base/` 与 `memory/` 检索。`ask_explorer` 工具只保留 `request` 参数，描述也只说明在 `knowledge_base/` 和 `memory/` 中检索。
 - lead 与 executor 的提示词、工具描述及工具输出不再提及 executor generation；lead 只被告知关闭一个 executor 后同名调用会启动一个新的 executor。executor 的 scratch 路径改为由运行时消息提供，提示词不再写目录命名格式。
+- 统一用户可见的 preset 名称和子代理标签：五个 preset 显示名改为 Study Lead、Study Summarizer、Study Explorer、Study Executor 和 Study Memory，说明改为中文；子代理标签使用对应的角色名，executor 保留「: <线程名>」后缀。内部 preset id 和工具名不变；旧 executor 标签不再兼容，旧子代理记录不迁移。
 
 ## [2.4.0] - 2026-12-27
 

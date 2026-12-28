@@ -112,6 +112,7 @@ test('summarizer uses real earlier turns and excludes the current turn', async (
   assert.match(prompt, /old final/)
   assert.doesNotMatch(prompt, /current question/)
   assert.equal(h.calls.runs[0].preset, 'study-summarizer')
+  assert.equal(h.calls.runs[0].label, 'Study Summarizer')
 })
 
 test('explorer defaults wait for memory and passes only resolved roots', async () => {
@@ -120,6 +121,7 @@ test('explorer defaults wait for memory and passes only resolved roots', async (
   assert.equal(h.calls.waits, 1)
   assert.match(h.calls.runs[0].prompt, /C:\\study\\knowledge_base/)
   assert.match(h.calls.runs[0].prompt, /C:\\study\\memory/)
+  assert.equal(h.calls.runs[0].label, 'Study Explorer')
 })
 
 test('knowledge-base-only retrieval does not wait for memory', async () => {

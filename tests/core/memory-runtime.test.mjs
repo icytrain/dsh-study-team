@@ -96,6 +96,7 @@ test('completed turn carries earlier aborted messages and settles only after suc
   })
   await h.memory.waitForReads(h.workspace)
   assert.equal(h.calls.length, 1)
+  assert.equal(h.calls[0].label, 'Study Memory')
   assert.match(h.calls[0].prompt, /中止的问题/)
   assert.match(h.calls[0].prompt, /新的问题/)
   assert.match(h.calls[0].prompt, /完整回答/)
