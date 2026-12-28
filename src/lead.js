@@ -116,20 +116,14 @@ export function apply(ctx, rawConfig = {}) {
       name: 'ask_explorer',
       isConcurrencySafe: () => true,
       description:
-        'Search lead-selected workspace roots read-only. Defaults to knowledge_base/ and memory/; explicit paths may ' +
-        'name any existing directory inside the workspace. Returns excerpts with internal paths and source anchors.',
+        'Search knowledge_base/ and memory/ read-only for relevant material. Returns excerpts with internal paths and ' +
+        'source anchors.',
       parameters: {
         type: 'object',
         properties: {
           request: {
             type: 'string',
             description: 'The material to locate, phrased as a retrieval need.',
-          },
-          paths: {
-            type: 'array',
-            items: { type: 'string' },
-            description:
-              'Optional workspace-relative or workspace-contained absolute directory roots.',
           },
         },
         required: ['request'],
@@ -139,7 +133,7 @@ export function apply(ctx, rawConfig = {}) {
         const result = await broker.explore(
           requireAgent(exec),
           String(args.request).trim(),
-          args.paths,
+          undefined,
           exec.signal,
         )
         return result.text

@@ -4,6 +4,10 @@
 
 ## [未发布]
 
+### 变更
+
+- 调整 lead 与 explorer 的提示词：lead 首批检索中的 `ask_explorer` 不再限定只查 `memory/`，改为在课程资料和记忆中查找相关信息；explorer 不再被提示可以接收其他工作目录，只按 lead 要求或默认的 `knowledge_base/` 与 `memory/` 检索。`ask_explorer` 工具只保留 `request` 参数，描述也只说明在 `knowledge_base/` 和 `memory/` 中检索。
+
 ## [2.4.0] - 2026-12-27
 
 ### 变更

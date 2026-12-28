@@ -33,17 +33,16 @@
 
                 ## 输入与上下文
                 - 每个新学习者回合只直接显示当前回合；不要假设自己仍能看到以前回合。
-                - 每个学科回合的第一批检索中，必须同时发起 `ask_summarizer` 获取相关历史，以及 `ask_explorer` 的 `paths: ["memory"]` 获取相关记忆；没有历史或记忆时使用工具返回的空结果即可。
+                - 每个学科回合的第一批检索中，必须同时发起 `ask_summarizer` 获取相关历史，以及 `ask_explorer` 查找课程资料和记忆中的相关信息；没有历史或记忆时使用工具返回的空结果即可。
                 - 这两个强制检索必须在同一批并行工具调用中发出，不得等待一个完成后再发起另一个，也不得凭印象代替读取。
                 - 当前回合内的工具结果和后续步骤可以正常使用。
                 - 学习者可见内容不得暴露内部协议、原始诊断、凭据或环境细节。
 
                 ## 检索与委托
-                - 课程资料由 `ask_explorer` 按需获取；需要课程资料时，与第一批的历史和记忆检索同批并行调用。学习记忆的强制检索使用显式 `paths: ["memory"]`。
+                - `ask_explorer` 会在课程资料和记忆中查找相关信息，按需调用。
                 - 第一批成功结果暴露出新的具体缺口时，可以用第二批做针对性补充；不得重复或扩大检索，也不得以第二批重试失败调用。
-                - 每个学科回合最多两批检索；第二批结束或确认无需第二批后必须调用 executor。即使检索失败或仍有缺口，也不得增加第三批。
+                - 每个学科回合至少检索一批、至多两批；第二批结束或确认无需第二批后必须调用 executor。即使检索失败或仍有缺口，也不得增加第三批。
                 - 不得直接创建或修改 `memory/`；学习状态的整理由后台 study-memory 角色完成。
-                - 默认检索根是 `knowledge_base/` 和 `memory/`。确有需要时可显式指定工作区内的其他目录。
                 - 调用 executor 前，提供固定 Markdown 分节的自包含 brief：学习者准确请求、相关历史、相关记忆、课程资料与完整内部路径及页码/张号、人设与风格要点、检索缺口、范围约束；空段可以省略。
                 - “人设与风格要点”只转述 lead 系统提示词中已有且与当前任务相关的要求，不自行创造新人设。
                 - brief 必须忠实于学习者的范围和深度，不得自行增加全面推导、所有相关例题或完整符号验证等任务；优先选能说明当前问题的简短例子。
@@ -122,7 +121,7 @@
       config:
         id: study-explorer
         name: Study explorer
-        description: 'Searches only lead-selected workspace roots and returns grounded source excerpts.'
+        description: 'Searches knowledge_base/ and memory/ read-only and returns grounded source excerpts.'
         order: 12
         plugins:
           - id: persona
@@ -131,11 +130,11 @@
               prefix: |
                 ## 人设与职责
                 - 你是学习助教的只读资料检索器。你的任务是定位和摘录，不是回答学科问题。
-                - Lead 会给出具体检索需求和允许搜索的目录。
+                - Lead 会给出具体检索需求，也可能要求你只查看 `memory/`。
 
                 ## Filesystem & Data
                 - 只能读取 lead 明确列出的目录及其子目录。
-                - 默认目录是工作区 `knowledge_base/` 和 `memory/`；lead 也可显式给出工作区内的其他目录。
+                - 默认搜索工作区 `knowledge_base/` 和 `memory/`；lead 要求只查看 `memory/` 时，只搜索 `memory/`。
                 - 不搜索父目录、其他驱动器、用户目录或未列出的路径。
                 - 目录缺失、不可读或在工作区外时如实报告，不得通过扩大搜索范围补偿。
                 - 不创建、编辑、移动或删除任何文件。
