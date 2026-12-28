@@ -334,7 +334,7 @@ Executor 本轮以 `completed` 结束且最终文本非空时：
 - `list_executors` 只列出当前活跃线程，不混入 retired/unavailable。
 - `close_executor` 是逻辑关闭；若正在运行，先取消并清理，再标记 retired。
 - Lead 只能在学习者明确要求或定义的恢复流程中显式关闭，不得随意删除学习线程。
-- Retired 后的下一次同名 `ask_executor` 会直接创建新 generation。代数与原因只保留在注册表和内部结果中，不作为学习者可见前缀；新 executor 不得假装延续旧推理历史。
+- Retired 后的下一次同名 `ask_executor` 会直接创建新 generation。代数与原因只保留在注册表和内部结果中，不向 lead 或学习者展示；新 executor 不得假装延续旧推理历史。
 - 插件不提供 `delete_executor`，也不物理删除持久 Session。
 
 ### 7.4 冷恢复失败
@@ -558,7 +558,7 @@ memory/
 
 - Executor 不读取 `knowledge_base/`、`memory/`、原始课程资料或其他项目文件。
 - 所需课程与学习者上下文只能由 lead 提供。
-- Executor 只在自己的 scratch generation 目录中创建、读取、编辑脚本与产物。
+- Executor 只在自己的 scratch 目录（路径由运行时消息给出）中创建、读取、编辑脚本与产物。
 - 上述行为用明确 prompt 约束；shell 能力不被宣称为安全沙箱。
 
 目录设计：

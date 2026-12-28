@@ -137,7 +137,7 @@ export class ExecutorRuntime {
     throw new StudyTeamError(
       `Executor thread "${entry.thread}" could not be resumed: ${reason}. ` +
         'It was removed from the active list; its Session remains on disk. ' +
-        'Do not retry in this learner turn. On the next learner request, use the same name to create a new generation, ' +
+        'Do not retry in this learner turn. On the next learner request, use the same name to start a new executor, ' +
         'or choose a new name.',
       {
         code: 'EXECUTOR_UNAVAILABLE',

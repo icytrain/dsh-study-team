@@ -145,7 +145,7 @@ export function apply(ctx, rawConfig = {}) {
     textTool({
       name: 'ask_executor',
       description:
-        'Delegate the whole learner request to one persistent executor generation. The lead supplies a self-contained ' +
+        'Delegate the whole learner request to one persistent executor thread. The lead supplies a self-contained ' +
         'Markdown brief after obtaining relevant memory and earlier conversation. A completed non-empty executor answer ' +
         'is delivered verbatim as the final assistant reply and immediately concludes this learner turn.',
       parameters: {
@@ -176,7 +176,7 @@ export function apply(ctx, rawConfig = {}) {
       name: 'list_executors',
       isConcurrencySafe: () => true,
       description:
-        'List active executor generations for this lead and workspace, most recently used first.',
+        'List active executor threads for this lead and workspace, most recently used first.',
       parameters: {
         type: 'object',
         properties: {},
@@ -187,10 +187,7 @@ export function apply(ctx, rawConfig = {}) {
         if (entries.length === 0) return '当前没有活跃的答题线程。新主题需要一个新的线程名。'
         return [
           '当前活跃的答题线程（最近使用优先）：',
-          ...entries.map(
-            (entry, index) =>
-              `${index === 0 ? '*' : '-'} ${entry.thread} — generation ${entry.generation}`,
-          ),
+          ...entries.map((entry, index) => `${index === 0 ? '*' : '-'} ${entry.thread}`),
         ].join('\n')
       },
     }),
@@ -200,8 +197,8 @@ export function apply(ctx, rawConfig = {}) {
     textTool({
       name: 'close_executor',
       description:
-        'Logically close an active executor only when the learner explicitly asks. This releases routing/runtime state ' +
-        'but keeps the Session and scratch files on disk. A later same-name call creates a new generation.',
+        'Logically close an active executor only when the learner explicitly asks. A later call with the same name ' +
+        'starts a new executor.',
       parameters: {
         type: 'object',
         properties: {
@@ -216,7 +213,7 @@ export function apply(ctx, rawConfig = {}) {
       async execute(args, exec) {
         const result = await executors.close(requireAgent(exec), args.executor)
         return result.closed
-          ? `已逻辑关闭答题线程“${result.thread}”；其 Session 和 scratch 文件仍保留。`
+          ? `已逻辑关闭答题线程“${result.thread}”；再次使用同名调用会启动一个新的 executor。`
           : `当前没有名为“${result.thread}”的活跃答题线程。`
       },
     }),
