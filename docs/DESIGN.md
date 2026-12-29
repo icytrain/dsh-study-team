@@ -566,7 +566,7 @@ memory/
 ```text
 .study-scratch/
 ├── uv-cache/
-└── <thread>-<generation>/
+└── <thread>-<随机标识>/
     ├── ...脚本
     └── ...产物
 ```
@@ -574,6 +574,7 @@ memory/
 - 同一线程 generation 内可复用自己的脚本。
 - 逻辑关闭、LRU 或同名重建均不自动删除 scratch。
 - 同名新 generation 使用新目录，避免无意复用旧推理线程的产物。
+- 目录名是线程名加一个随机标识，而不是 generation：注册表以 lead Session、工作区、线程名三者作为键，同一工作区里两个 lead 的同名线程可以有相同的 generation，随机标识保证它们各有目录。
 - 学习者以后可手动清理，插件不自动清理。
 
 ### 12.2 Python 与依赖
