@@ -1,6 +1,6 @@
 # 工程标准
 
-本文件面向所有在此仓库工作的开发者与 agent，是这里唯一的协作规则来源。先读完再动手。`docs/` 只放设计契约（`DESIGN.md`）和人工检查清单（`GUI_CHECKLIST.md`），不放规则。
+本文件面向所有在此仓库工作的开发者与 agent，是这里唯一的协作规则来源。先读完再动手。`docs/` 只放设计契约（`DESIGN.md`）、插件展示简介（`DETAIL.md`）和人工检查清单（`GUI_CHECKLIST.md`）；规则一律写在本文件，不放 `docs/`。
 
 每条规则写明做什么、什么时候做、违反的后果。没写到的情况按本文件的精神判断，并在汇报里说明你的判断，不要默认自己已经获得许可。
 
@@ -8,7 +8,7 @@
 
 ### 1.1 `npm test` 是唯一认可的验证
 
-- 它依次运行 Biome 检查、core 测试（`node --test tests/core/*.test.mjs`）和知识库测试（`uv run tests/knowledge-base/run_tests.py`）。
+- 它依次运行 Biome 检查、core 测试（`node --test tests/core/*.test.mjs`）和知识库测试（`uv run --no-project tests/knowledge-base/run_tests.py`）。
 - 需要本机有 Node 26 或更高版本、`uv` 和网络（`scratch-runtime.test.mjs` 会从 PyPI 安装 `pyparsing`），大约 25 秒，不消耗模型额度。
 - 自己临时写的脚本、等待后"看一下输出"、口头说"应该没问题"，都不算通过。只有 `npm test` 的退出码为 0 才算通过。
 - **每次提交前都要跑 `npm test`**，包括只改文档和配置的提交。提交前没跑的提交不要留下。
@@ -28,7 +28,7 @@
 
 ### 1.4 元契约
 
-`tests/core/manifest.test.mjs` 检查 npm 脚本、`exports`、`.gitignore` 和集成 overlay 与包的一致性。改动其中任何一项时，在同一个提交里同步更新该测试，否则 `npm test` 失败。
+`tests/core/manifest.test.mjs` 检查包与 `cordis.patch.yml` 的一致性：npm 脚本、`exports`、`.gitignore`、集成 overlay、五个 preset 的展示名与中文描述、五份 native root `allow` 列表。改动其中任何一项（含 `cordis.patch.yml` 里的展示文案）时，在同一个提交里同步更新该测试，否则 `npm test` 失败。
 
 ### 1.5 安装
 
