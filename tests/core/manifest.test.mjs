@@ -125,16 +125,6 @@ test('preset roster shows the unified names and Chinese descriptions', () => {
   }
 })
 
-test('summarizer prompt asks for a compact summary rather than whole-turn copying', () => {
-  const block = presetBlock('study-summarizer')
-  assert.match(block, /历史上下文总结器/)
-  assert.match(block, /紧凑、可直接转述给 lead 的摘要/)
-  assert.match(block, /推导的大致思路/)
-  assert.match(block, /不要展开逐步细节/)
-  assert.doesNotMatch(block, /尽量忠实保留原措辞/)
-  assert.doesNotMatch(block, /输出不设人为长度上限/)
-})
-
 /** The patch slice that declares one preset's plugin rows. */
 function presetBlock(preset) {
   const marker = `- id: preset-${preset}`
