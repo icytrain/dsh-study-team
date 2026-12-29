@@ -28,11 +28,16 @@ import path from 'node:path'
 import { canonicalPath, renameWithRetry } from '../runtime/fs.js'
 import { createQueue } from '../runtime/queue.js'
 
+/** Registry file schema version; other versions are refused, never overwritten. */
 export const REGISTRY_VERSION = 2
+/** Default number of active executor threads kept per lead Session. */
 export const DEFAULT_MAX_ACTIVE_PER_LEAD = 8
+/** Registry location relative to the workspace root. */
 export const REGISTRY_RELATIVE_PATH = '.study-team/executors.json'
+/** The statuses an executor entry can carry. */
 export const EXECUTOR_STATUSES = Object.freeze(['active', 'retired', 'unavailable'])
 
+/** Registry failure carrying a stable `code` and, when known, the offending file. */
 export class RegistryError extends Error {
   constructor(code, message, { file = null, cause = null } = {}) {
     super(message, cause === null ? undefined : { cause })
@@ -202,6 +207,7 @@ function requireString(value, name) {
   return value
 }
 
+/** Persistent per-workspace registry of executor threads (DESIGN.md §7). */
 export class ExecutorRegistry {
   #workspace
   #file
@@ -231,10 +237,12 @@ export class ExecutorRegistry {
     })
   }
 
+  /** The canonical workspace this registry belongs to. */
   get workspace() {
     return this.#workspace
   }
 
+  /** Absolute path of the registry file. */
   get filePath() {
     return this.#file
   }
@@ -473,6 +481,7 @@ export class ExecutorRegistry {
   }
 }
 
+/** Create a registry for one workspace; options match `ExecutorRegistry`. */
 export function createExecutorRegistry(options) {
   return new ExecutorRegistry(options)
 }

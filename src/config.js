@@ -1,3 +1,4 @@
+/** Agent preset ids this bundle mounts, keyed by role. */
 export const PRESETS = Object.freeze({
   lead: 'study-lead',
   summarizer: 'study-summarizer',
@@ -6,6 +7,7 @@ export const PRESETS = Object.freeze({
   memory: 'study-memory',
 })
 
+/** Default plugin configuration; a profile patch may override any field. */
 export const DEFAULT_CONFIG = Object.freeze({
   executorPoolSize: 8,
   retrievalTimeoutMs: 300_000,
@@ -32,6 +34,7 @@ export function resolveConfig(config = {}) {
   return Object.freeze(resolved)
 }
 
+/** Default top-level settings, written to the `study-team-settings` entry. */
 export const DEFAULT_SETTINGS = Object.freeze({
   leadPersona: '',
 })
@@ -54,6 +57,7 @@ export function resolveSettings(config = {}) {
   return Object.freeze(resolved)
 }
 
+/** Display labels for the helper subagents and the executor thread prefix. */
 export const LABELS = Object.freeze({
   summarizer: 'Study Summarizer',
   explorer: 'Study Explorer',
@@ -61,4 +65,5 @@ export const LABELS = Object.freeze({
   executorPrefix: 'Study Executor',
 })
 
+/** Directories the explorer searches when the lead names none. */
 export const DEFAULT_SEARCH_ROOTS = Object.freeze(['knowledge_base', 'memory'])

@@ -1,5 +1,6 @@
 import { resolveSettings } from './config.js'
 
+/** Cordis entry id of the settings plugin: profile patches override it by id. */
 export const name = 'study-team-settings'
 
 /**

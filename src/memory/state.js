@@ -14,10 +14,14 @@ import path from 'node:path'
 import { canonicalPath, renameWithRetry } from '../runtime/fs.js'
 import { createQueue } from '../runtime/queue.js'
 
+/** Schema version of the memory state file; anything else is refused, never migrated. */
 export const STATE_VERSION = 2
+/** Workspace directory holding the plugin's internal state files. */
 export const STATE_DIR = '.study-team'
+/** File name of the pending-aborted-messages store. */
 export const STATE_FILE = 'memory-state.json'
 
+/** Memory state failure carrying a stable `code`. */
 export class MemoryStateError extends Error {
   constructor(code, message, options) {
     super(message, options)
@@ -26,6 +30,7 @@ export class MemoryStateError extends Error {
   }
 }
 
+/** Absolute path of the memory state file inside a workspace. */
 export function stateFilePath(workspace) {
   return path.join(path.resolve(workspace), STATE_DIR, STATE_FILE)
 }
@@ -150,8 +155,10 @@ function normalize({ leadSessionId, workspace }) {
   return { leadSessionId, workspace }
 }
 
-// Returns the pending entries of one lead session in one workspace, in the
-// order they were added. Other leads and other workspaces are never included.
+/**
+ * The pending entries of one lead session in one workspace, in the order they
+ * were added. Other leads and other workspaces are never included.
+ */
 export async function listPending({ leadSessionId, workspace }) {
   normalize({ leadSessionId, workspace })
   const file = stateFilePath(workspace)
@@ -161,9 +168,11 @@ export async function listPending({ leadSessionId, workspace }) {
   return (lead ? lead.pending : []).map((entry) => ({ ...entry }))
 }
 
-// Records the real learner message of an aborted turn. Calling this again for
-// the same lead, turn and message is a no-op, so a redelivered event cannot
-// create a duplicate. Consecutive aborts accumulate.
+/**
+ * Record the real learner message of an aborted turn. Calling this again for
+ * the same lead, turn and message is a no-op, so a redelivered event cannot
+ * create a duplicate. Consecutive aborts accumulate.
+ */
 export async function addAborted({
   leadSessionId,
   workspace,
@@ -219,9 +228,11 @@ export async function addAborted({
   })
 }
 
-// Settles entries by id. Call this only after the memory update that carried
-// those messages succeeded. Ids that are unknown, already settled, or belong to
-// another lead are reported and left alone.
+/**
+ * Settle entries by id. Call this only after the memory update that carried
+ * those messages succeeded. Ids that are unknown, already settled, or belong
+ * to another lead are reported and left alone.
+ */
 export async function settle({ leadSessionId, workspace, ids }) {
   normalize({ leadSessionId, workspace })
   if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || id.length === 0)) {

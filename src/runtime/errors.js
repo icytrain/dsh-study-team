@@ -1,3 +1,4 @@
+/** Base error for every failure this plugin reports: `code`, `kind` and child context. */
 export class StudyTeamError extends Error {
   constructor(message, options = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause })
@@ -11,6 +12,7 @@ export class StudyTeamError extends Error {
   }
 }
 
+/** A helper subagent exceeded its timeout and was cancelled. */
 export class HelperTimeoutError extends StudyTeamError {
   constructor(label, timeoutMs, options = {}) {
     super(`${label} exceeded ${timeoutMs} ms and was cancelled`, {
@@ -23,6 +25,7 @@ export class HelperTimeoutError extends StudyTeamError {
   }
 }
 
+/** A child Session ended without a usable final answer. */
 export class ChildResultError extends StudyTeamError {
   constructor(label, result, childId) {
     const stopReason = result?.stopReason ?? 'error'
@@ -42,10 +45,12 @@ export class ChildResultError extends StudyTeamError {
   }
 }
 
+/** Whether the value is a cancellation: `AbortError`, code `ABORTED` or kind `abort`. */
 export function isAbortError(error) {
   return error?.name === 'AbortError' || error?.code === 'ABORTED' || error?.kind === 'abort'
 }
 
+/** Whether the error means the child Session can no longer be reached or resumed. */
 export function isSessionUnavailableError(error) {
   const code = error?.code ?? ''
   return (

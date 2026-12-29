@@ -1,5 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
+/** Trimmed text of the text blocks in one message content array. */
 export function textOf(blocks) {
   return rawTextOf(blocks).trim()
 }
@@ -9,6 +10,7 @@ export function isAppended(event) {
   return event.surfaceOp === undefined || event.surfaceOp === 'append'
 }
 
+/** Untrimmed text of the text blocks, joined with a line break each. */
 export function rawTextOf(blocks) {
   if (!Array.isArray(blocks)) return ''
   return blocks
@@ -17,16 +19,19 @@ export function rawTextOf(blocks) {
     .join('\n')
 }
 
+/** Message of any thrown value, for logs and diagnostics. */
 export function errorText(error) {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** The string `code` of a thrown value, when it carries one. */
 export function errorCode(error) {
   return error !== null && typeof error === 'object' && typeof error.code === 'string'
     ? error.code
     : undefined
 }
 
+/** An `AbortError` with code `ABORTED`: the plugin's shape for cancellation. */
 export function abortError(message = 'The operation was aborted') {
   const error = new Error(message)
   error.name = 'AbortError'
@@ -34,10 +39,12 @@ export function abortError(message = 'The operation was aborted') {
   return error
 }
 
+/** Throw `abortError()` when the signal is already aborted. */
 export function throwIfAborted(signal) {
   if (signal?.aborted) throw abortError()
 }
 
+/** A unique id with a readable prefix, for internal events and records. */
 export function makeId(prefix) {
   const random =
     globalThis.crypto?.randomUUID?.() ??
@@ -45,6 +52,7 @@ export function makeId(prefix) {
   return `${prefix}-${random}`
 }
 
+/** Thread name folded to lower case, dashes and at most 40 characters. */
 export function threadNameOf(value) {
   if (value === undefined || value === null) return undefined
   const cleaned = String(value)
@@ -56,6 +64,7 @@ export function threadNameOf(value) {
   return cleaned.length === 0 ? undefined : cleaned.slice(0, 40)
 }
 
+/** The agent's working directory, from the host service and then the session header. */
 export function workingDirectoryOf(ctx, agent) {
   try {
     const resolved = ctx.get('workingDirectory')?.get(agent.session)
@@ -136,6 +145,7 @@ export async function resolveSearchRoots(ctx, agent, requested, signal) {
   return result
 }
 
+/** Report lines for missing, outside and unreadable roots; empty when all are readable. */
 export function formatRootFailures(resolved) {
   const lines = []
   if (resolved.missing.length > 0) lines.push(`Missing directories: ${resolved.missing.join(', ')}`)

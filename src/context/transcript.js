@@ -243,6 +243,7 @@ export function formatTranscript(transcript) {
     .join('\n\n')
 }
 
+/** Render an already normalised event stream as the Markdown summarizer transcript. */
 export function renderTranscript(events, options) {
   return formatTranscript(buildTranscript(events, options))
 }

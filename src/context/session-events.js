@@ -61,12 +61,14 @@ export function normalizeSessionEvents(events) {
   return normalized
 }
 
+/** Build the summarizer/memory transcript from real DSH Session events. */
 export function buildSessionTranscript(events, { currentTurn = undefined } = {}) {
   return buildTranscript(normalizeSessionEvents(events), {
     currentTurnId: currentTurn,
   })
 }
 
+/** Render real DSH Session events as the Markdown transcript given to the summarizer. */
 export function renderSessionTranscript(events, options = {}) {
   return formatTranscript(buildSessionTranscript(events, options))
 }

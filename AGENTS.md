@@ -30,6 +30,8 @@
 
 `tests/core/manifest.test.mjs` 检查包与 `cordis.patch.yml` 的一致性：npm 脚本、`exports`、`.gitignore`、集成 overlay、五个 preset 的展示名与中文描述、五份 native root `allow` 列表。改动其中任何一项（含 `cordis.patch.yml` 里的展示文案）时，在同一个提交里同步更新该测试，否则 `npm test` 失败。
 
+`tests/core/jsdoc.test.mjs` 检查 `src/` 与包根下每个导出项上方都有 JSDoc；漏写会让 `npm test` 失败。
+
 ### 1.5 安装
 
 安装、升级插件或移动仓库位置后，运行 `npm run install:profile`（默认装进 desktop profile，其他 profile 用 `npm run install:profile -- --profile <name>`）。不要手改 profile 的 `package.json`：DSH 把本地插件记成绝对路径，仓库换位置后必须重跑这个命令。

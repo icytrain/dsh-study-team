@@ -8,7 +8,9 @@ import { ChildRuntime } from './runtime/children.js'
 import { PermissionReconciler } from './runtime/permissions.js'
 import { settings } from './settings.js'
 
+/** Cordis plugin id of the lead runtime. */
 export const name = 'study-team-lead-v2'
+/** Host services the lead runtime injects before it can register its tools. */
 export const inject = [
   'tools',
   'subagents',
