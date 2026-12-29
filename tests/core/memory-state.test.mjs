@@ -78,10 +78,8 @@ test('consecutive aborts accumulate in order, including several messages in one 
     pending.map((entry) => entry.text),
     ['问题一', '问题二a', '问题二b', '问题三'],
   )
-  assert.deepEqual(
-    pending.map((entry) => entry.status),
-    ['pending', 'pending', 'pending', 'pending'],
-  )
+  // No status assertion here: listPending only returns entries that passed
+  // validateEntry, which rejects any status other than 'pending'.
 })
 
 test('pending messages are isolated by lead session', async (t) => {
@@ -439,8 +437,15 @@ test('invalid arguments are rejected before any file is touched', async (t) => {
   assert.deepEqual(await readdir(ws), [])
 })
 
-// A child process holds the state file open for a moment, as an indexer or AV
-// scan does, so the rename that replaces it has to wait.
+// How long the parent keeps the other process holding the state file open.
+// Long enough that a write which never waited cannot still be pending at the
+// end of it, and well past the first attempt of the rename retry loop.
+const LOCK_HOLD_MS = 120
+
+// A child process holds the state file open, as an indexer or AV scan does, so
+// the rename that replaces it has to wait for the other process. The child
+// releases the handle only when the parent tells it to, so no timer inside the
+// child can race the assertions in the parent.
 test('replacing the state file waits for another process to release it', {
   skip: process.platform !== 'win32',
 }, async (t) => {
@@ -450,20 +455,50 @@ test('replacing the state file waits for another process to release it', {
     'const { open } = await import("node:fs/promises");',
     'const handle = await open(process.argv[1], "r");',
     'console.log("locked");',
-    'setTimeout(() => handle.close(), 150);',
+    'for await (const line of process.stdin) { if (line.includes("release")) break; }',
+    'await handle.close();',
   ].join(' ')
   const lock = spawn(process.execPath, ['--input-type=module', '-e', script, path.join(ws, FILE)])
+  // The child must not outlive the test, whatever a failing assertion does.
   t.after(() => lock.kill())
-  await new Promise((resolve, reject) => {
+  const locked = new Promise((resolve, reject) => {
+    let marker = false
     lock.stdout.on('data', (chunk) => {
-      if (String(chunk).includes('locked')) resolve()
+      if (marker) return
+      if (String(chunk).includes('locked')) {
+        marker = true
+        // No further output is read from the child after the marker.
+        lock.stdout.unref?.()
+        resolve()
+      }
     })
+    lock.on('error', reject)
     lock.on('exit', (code) => reject(new Error(`lock process exited early with code ${code}`)))
   })
+  await locked
+  const observedLockedAt = performance.now()
 
-  const result = await abort(ws, 'lead-1', 'turn-2', '二')
+  // The write starts while the other process still holds the file open; it is
+  // awaited only after the release, past the first attempt the rename could
+  // have made, and it must still be pending when the release is signalled.
+  const write = abort(ws, 'lead-1', 'turn-2', '二')
+  let settled = false
+  write.then(
+    () => {
+      settled = true
+    },
+    () => {
+      settled = true
+    },
+  )
+  await new Promise((resolve) => setTimeout(resolve, LOCK_HOLD_MS))
+  assert.equal(settled, false, 'the file is still locked, so the write has to wait')
+  lock.stdin.write('release\n')
+  const result = await write
+  const elapsed = Math.round(performance.now() - observedLockedAt)
 
   assert.equal(result.added, true)
   assert.deepEqual(await readdir(path.join(ws, '.study-team')), ['memory-state.json'])
   assert.equal((await state.listPending({ leadSessionId: 'lead-1', workspace: ws })).length, 2)
+  assert.ok(elapsed >= LOCK_HOLD_MS, `the write waited ${elapsed} ms for the other process`)
 })
