@@ -37,7 +37,7 @@ export class ContextBroker {
       return { text: '本会话没有更早的对话。', outcome: 'not_found' }
     }
     const prompt = [
-      'Select the earlier conversation needed for this specific request:',
+      'Summarize the earlier conversation needed for this specific request:',
       String(request).trim(),
       '',
       'Earlier real turns:',

@@ -86,9 +86,10 @@ export function apply(ctx, rawConfig = {}) {
       name: 'ask_summarizer',
       isConcurrencySafe: () => true,
       description:
-        'Retrieve relevant earlier real learner messages and lead final replies. The complete uncapped transcript is ' +
-        'filtered by a one-shot summarizer; reasoning, tools, injections, and partial aborted replies are excluded. ' +
-        'The unanswered turns immediately before the current turn are already in your context and not in the transcript.',
+        'Summarize relevant earlier real learner messages and lead final replies for a specific request. A one-shot ' +
+        'summarizer condenses the complete earlier transcript into a compact digest; reasoning, tools, injections, ' +
+        'and partial aborted replies are excluded. The unanswered turns immediately before the current turn are ' +
+        'already in your context and not in the transcript.',
       parameters: {
         type: 'object',
         properties: {

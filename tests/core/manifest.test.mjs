@@ -26,7 +26,7 @@ const PRESET_COPY = Object.freeze({
   },
   'study-summarizer': {
     name: 'Study Summarizer',
-    description: '按一次具体的上下文需求，从以往学习者与主代理的真实对话中筛选并忠实保留相关内容。',
+    description: '按一次具体的上下文需求，从以往学习者与主代理的真实对话中总结相关历史。',
   },
   'study-explorer': {
     name: 'Study Explorer',
@@ -123,6 +123,16 @@ test('preset roster shows the unified names and Chinese descriptions', () => {
       `${preset} description drifted`,
     )
   }
+})
+
+test('summarizer prompt asks for a compact summary rather than whole-turn copying', () => {
+  const block = presetBlock('study-summarizer')
+  assert.match(block, /历史上下文总结器/)
+  assert.match(block, /紧凑、可直接转述给 lead 的摘要/)
+  assert.match(block, /推导的大致思路/)
+  assert.match(block, /不要展开逐步细节/)
+  assert.doesNotMatch(block, /尽量忠实保留原措辞/)
+  assert.doesNotMatch(block, /输出不设人为长度上限/)
 })
 
 /** The patch slice that declares one preset's plugin rows. */

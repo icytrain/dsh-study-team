@@ -108,6 +108,9 @@ test('lead registers five tools, delivery/history-reset prepend pre-steps, and c
     const askExecutor = tools.get('ask_executor')
     assert.match(askExecutor.description, /delivered verbatim as the final assistant reply/)
     assert.doesNotMatch(askExecutor.description, /JSON|protocol/i)
+    const askSummarizer = tools.get('ask_summarizer')
+    assert.match(askSummarizer.description, /Summarize relevant earlier/)
+    assert.doesNotMatch(askSummarizer.description, /filtered by a one-shot summarizer/)
 
     await Promise.all(effects.map((effect) => effect.disposer()))
   } finally {

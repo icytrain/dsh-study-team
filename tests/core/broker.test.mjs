@@ -108,6 +108,7 @@ test('summarizer uses real earlier turns and excludes the current turn', async (
   const result = await h.broker.summarize(h.agent, 'old context', new AbortController().signal)
   assert.equal(result.outcome, 'ok')
   const prompt = h.calls.runs[0].prompt
+  assert.match(prompt, /Summarize the earlier conversation needed for this specific request:/)
   assert.match(prompt, /old question/)
   assert.match(prompt, /old final/)
   assert.doesNotMatch(prompt, /current question/)
