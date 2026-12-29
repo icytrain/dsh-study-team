@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import { resolveConfig } from '../../src/config.js'
 import { MemoryRuntime } from '../../src/memory/runtime.js'
-import { listPending } from '../../src/memory/state.js'
+import { addAborted, listPending } from '../../src/memory/state.js'
 import { deferred } from './helpers/deferred.mjs'
 
 async function fixture(t, run) {
@@ -247,4 +247,58 @@ test('completed events accept an equivalent session projection from the global l
   await h.memory.waitForReads(h.workspace)
   assert.equal(h.calls.length, 1)
   assert.match(h.calls[0].prompt, /记住我的偏好/)
+})
+
+test('events from a session with another preset are ignored', async (t) => {
+  const h = await fixture(t, async () => ({ text: 'updated' }))
+  const other = {
+    id: 'other-1',
+    session: { id: 'other-1', header: { cwd: h.workspace } },
+  }
+  h.parents.set(other.id, other)
+  emit(h.memory, other.session, 1, 'aborted', { users: ['非 lead 的中止问题'] })
+  emit(h.memory, other.session, 2, 'completed', {
+    users: ['非 lead 的问题'],
+    reply: '非 lead 的回答',
+  })
+  await h.memory.waitForReads(h.workspace)
+  await Promise.all([...h.memory.leadOperations.tails.values()])
+  assert.equal(h.calls.length, 0)
+  assert.deepEqual(await listPending({ leadSessionId: other.id, workspace: h.workspace }), [])
+})
+
+test('a completed turn with a reply but no learner message schedules nothing', async (t) => {
+  const h = await fixture(t, async () => ({ text: 'updated' }))
+  emit(h.memory, h.parent.session, 1, 'completed', { reply: '没有问题的回答' })
+  await h.memory.waitForReads(h.workspace)
+  assert.equal(h.calls.length, 0)
+  assert.deepEqual(await listPending({ leadSessionId: h.parent.id, workspace: h.workspace }), [])
+})
+
+test('an update carries only pending entries from turns earlier than the current one', async (t) => {
+  const h = await fixture(t, async () => ({ text: 'updated' }))
+  emit(h.memory, h.parent.session, 1, 'aborted', { users: ['第一回合的中止问题'] })
+  await Promise.all([...h.memory.leadOperations.tails.values()])
+  await addAborted({
+    leadSessionId: h.parent.id,
+    workspace: h.workspace,
+    turnId: '5',
+    text: '第五回合的问题',
+  })
+  emit(h.memory, h.parent.session, 3, 'completed', {
+    users: ['第三回合的问题'],
+    reply: '第三回合的回答',
+  })
+  await h.memory.waitForReads(h.workspace)
+  assert.equal(h.calls.length, 1)
+  assert.match(h.calls[0].prompt, /第一回合的中止问题/)
+  assert.match(h.calls[0].prompt, /第三回合的问题/)
+  assert.doesNotMatch(h.calls[0].prompt, /第五回合的问题/)
+  const pending = await listPending({ leadSessionId: h.parent.id, workspace: h.workspace })
+  assert.deepEqual(
+    pending.map((entry) => entry.id),
+    ['5'],
+  )
+  assert.equal(pending[0].turnId, '5')
+  assert.equal(pending[0].text, '第五回合的问题')
 })

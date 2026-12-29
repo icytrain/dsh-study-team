@@ -4,16 +4,18 @@ import { test } from 'node:test'
 import { HistoryReset } from '../../src/context/history-reset.js'
 
 /** A lead session with one surfaced node of each kind, wired to a HistoryReset
- * that owns children according to `ownsChild`. */
-function fixture(ownsChild = () => false, sessionEvents = []) {
+ * that owns children according to `ownsChild`. `preset` is what the mocked
+ * preset registry reports for the session; `registrations` records every
+ * `ctx.on` call as `{ event, listener, options }`. */
+function fixture(ownsChild = () => false, sessionEvents = [], preset = 'study-lead') {
   let listener
+  const registrations = []
   const ctx = {
     on: (event, callback, options) => {
-      assert.equal(event, 'agent/pre-step')
-      assert.equal(options.prepend, true)
+      registrations.push({ event, listener: callback, options })
       listener = callback
     },
-    get: (key) => (key === 'agentPresets' ? { presetForSession: () => 'study-lead' } : undefined),
+    get: (key) => (key === 'agentPresets' ? { presetForSession: () => preset } : undefined),
   }
   const types = new Map([
     [0, 'system/message'],
@@ -35,7 +37,13 @@ function fixture(ownsChild = () => false, sessionEvents = []) {
   }
   const agent = { id: 'lead-1', session }
   new HistoryReset(ctx, { ownsChild })
-  return { listener: (...args) => listener(...args), agent, appended, types }
+  return {
+    listener: (...args) => listener(...args),
+    agent,
+    appended,
+    types,
+    registrations,
+  }
 }
 
 // Raw lead Session log. Each entry is [seq, type, data], appended unless marked.
@@ -153,7 +161,7 @@ const FIRST_TURN_STOP = [
   [null, start(2)],
 ]
 
-async function resetAtTurnOne(script, turn) {
+async function resetAtCurrentTurn(script, turn) {
   const { events, nodes, types } = layout(script)
   const h = fixture(undefined, events)
   h.agent.session.surface.nodes = nodes
@@ -281,24 +289,24 @@ test('an owned memory agent message completes quietly without waking a learner t
 })
 
 test('an aborted turn right before the current turn stays on the surface, transparent turns skipped', async () => {
-  const markerEvent = await resetAtTurnOne(STOPPED_THEN_CURRENT, 4)
+  const markerEvent = await resetAtCurrentTurn(STOPPED_THEN_CURRENT, 4)
   // Only turn 1's nodes (2, 3) are hidden; the aborted turn 2 stays visible.
   assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
   assert.deepEqual(markerEvent.sourceEventSeqs, [2, 3])
 })
 
 test('two consecutive aborted turns are carried as one big turn', async () => {
-  const markerEvent = await resetAtTurnOne(TWO_STOPPED, 4)
+  const markerEvent = await resetAtCurrentTurn(TWO_STOPPED, 4)
   assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
 })
 
 test('an answered turn after an aborted one clears the context again', async () => {
-  const markerEvent = await resetAtTurnOne(STOPPED_THEN_ANSWERED, 4)
+  const markerEvent = await resetAtCurrentTurn(STOPPED_THEN_ANSWERED, 4)
   assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 14 })
 })
 
 test('a transparent turn before the aborted one does not start the run', async () => {
-  const markerEvent = await resetAtTurnOne(NOTICE_THEN_STOPPED, 4)
+  const markerEvent = await resetAtCurrentTurn(NOTICE_THEN_STOPPED, 4)
   assert.deepEqual(markerEvent.surfaceOp, { op: 'replace', startSeq: 2, endSeq: 3 })
 })
 
@@ -327,4 +335,30 @@ test('an aborted first turn has nothing before it, so no marker is appended', as
   )
   assert.deepEqual(decision.messages, [current])
   assert.deepEqual(h.appended, [])
+})
+
+test('registers exactly one prepended agent/pre-step listener', () => {
+  const h = fixture()
+  assert.equal(h.registrations.length, 1)
+  assert.equal(h.registrations[0].event, 'agent/pre-step')
+  assert.equal(h.registrations[0].options.prepend, true)
+  assert.equal(typeof h.registrations[0].listener, 'function')
+})
+
+test('a non-lead preset leaves the step untouched and appends no marker', async () => {
+  const h = fixture(undefined, [], 'other')
+  const current = user('current')
+  const decision = { kind: 'enter', messages: [current] }
+  let called = false
+  const result = await h.listener(
+    { agent: h.agent, messages: [current], turn: 2, step: 1 },
+    async () => {
+      called = true
+      return decision
+    },
+  )
+  assert.equal(called, true)
+  // The very same object comes back: this listener adds no fields of its own.
+  assert.equal(result, decision)
+  assert.equal(h.appended.length, 0)
 })
