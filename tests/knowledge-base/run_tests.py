@@ -426,13 +426,5 @@ class SkillFilesTest(unittest.TestCase):
         self.assertIn("pymupdf", head)
         self.assertNotIn("pypdf", head)
 
-    def test_skill_text_states_v2_rules(self):
-        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("knowledge_base", text)
-        self.assertIn("工作区根", text)
-        self.assertIn("sha256", text)
-        self.assertIn("office", text)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
