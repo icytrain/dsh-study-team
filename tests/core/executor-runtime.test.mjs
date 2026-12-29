@@ -129,8 +129,14 @@ test('initial answer creates one persistent generation and returns text with its
   assert.equal(result.route, 'new')
   assert.equal(result.entry.generation, 1)
   assert.match(h.calls.runs[0].prompt, /Your scratch directory:/)
-  assert.ok(h.calls.runs[0].prompt.includes(result.entry.scratchDir))
-  assert.ok(h.calls.runs[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')))
+  assert.ok(
+    h.calls.runs[0].prompt.includes(result.entry.scratchDir),
+    'the run prompt must name the scratch directory',
+  )
+  assert.ok(
+    h.calls.runs[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')),
+    'the run prompt must name the shared uv cache',
+  )
   assert.equal(h.calls.runs[0].preserveText, true)
   assert.equal((await h.runtime.list(h.agent)).length, 1)
   assert.equal(h.calls.runs[0].label, 'Study Executor: integrals')
@@ -238,9 +244,13 @@ test('an existing generation continues after cwd/preset/catalog validation', asy
   assert.equal(h.calls.continuations.length, 1)
   assert.equal(h.calls.continuations[0].childId, 'child-1')
   assert.equal(h.calls.continuations[0].preserveText, undefined)
-  assert.ok(h.calls.continuations[0].prompt.includes(result.entry.scratchDir))
+  assert.ok(
+    h.calls.continuations[0].prompt.includes(result.entry.scratchDir),
+    'the continuation prompt must name the scratch directory',
+  )
   assert.ok(
     h.calls.continuations[0].prompt.includes(path.join(h.workspace, '.study-scratch', 'uv-cache')),
+    'the continuation prompt must name the shared uv cache',
   )
 })
 
@@ -350,4 +360,75 @@ test('pool limit releases the LRU child and explicit close creates a later gener
   )
   assert.equal(third.entry.generation, 2)
   assert.equal(third.reason, 'retired')
+})
+
+test('an empty or whitespace-only brief is rejected before any child starts', async (t) => {
+  for (const brief of [undefined, '', '   ', '\n\t ']) {
+    const h = await harness(t)
+    await assert.rejects(
+      h.runtime.ask(h.agent, { executor: 'integrals', brief }, new AbortController().signal),
+      (error) => error.code === 'EMPTY_BRIEF',
+    )
+    assert.equal(h.calls.runs.length, 0)
+  }
+})
+
+test('invalid thread names are rejected by both ask and close', async (t) => {
+  const h = await harness(t)
+  for (const thread of ['', '  ', '///', '-', '.', null, undefined]) {
+    await assert.rejects(
+      h.runtime.ask(h.agent, { executor: thread, brief: 'brief' }, new AbortController().signal),
+      (error) => error.code === 'INVALID_THREAD',
+    )
+    await assert.rejects(
+      h.runtime.close(h.agent, thread),
+      (error) => error.code === 'INVALID_THREAD',
+    )
+  }
+  assert.equal(h.calls.runs.length, 0)
+  // A path separator is cleaned to a hyphen, so it is not an invalid thread name.
+  const accepted = await h.runtime.ask(
+    h.agent,
+    { executor: 'a/b', brief: 'brief' },
+    new AbortController().signal,
+  )
+  assert.equal(accepted.entry.thread, 'a-b')
+  assert.equal(h.calls.runs.length, 1)
+})
+
+test('a persisted child with a different preset or cwd is marked unavailable', async (t) => {
+  const preset = await harness(t, { runs: ['first'] })
+  await ask(preset, 'first')
+  preset.runtime.ctx.sessionQuery.readSession = async (childId) => ({
+    session: { cwd: preset.workspace, agentPreset: 'study-explorer' },
+    events: [...preset.sessions.get(childId)],
+  })
+  await assert.rejects(ask(preset, 'again'), (error) => error.code === 'EXECUTOR_UNAVAILABLE')
+  assert.equal((await preset.runtime.list(preset.agent)).length, 0)
+
+  const cwd = await harness(t, { runs: ['first'] })
+  await ask(cwd, 'first')
+  cwd.runtime.ctx.sessionQuery.readSession = async (childId) => ({
+    session: {
+      cwd: path.join(cwd.workspace, 'elsewhere'),
+      agentPreset: 'study-executor',
+    },
+    events: [...cwd.sessions.get(childId)],
+  })
+  await assert.rejects(ask(cwd, 'again'), (error) => error.code === 'EXECUTOR_UNAVAILABLE')
+  assert.equal((await cwd.runtime.list(cwd.agent)).length, 0)
+})
+
+test('an already aborted signal rejects the continued route without steering the child', async (t) => {
+  const h = await harness(t, { runs: ['first'] })
+  await ask(h, 'first')
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(
+    h.runtime.ask(h.agent, { executor: 'integrals', brief: 'second' }, controller.signal),
+    (error) => error.code === 'ABORTED' && error.kind === 'abort',
+  )
+  assert.equal(h.calls.runs.length, 1)
+  assert.equal(h.calls.continuations.length, 0)
+  assert.equal((await h.runtime.list(h.agent)).length, 1)
 })

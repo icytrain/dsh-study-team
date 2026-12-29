@@ -405,3 +405,70 @@ test('a successful tool result without conclusion cannot deliver later', async (
   })
   assert.equal(h.events.filter((event) => event.type === 'assistant/message').length, 0)
 })
+
+test('scheduling without a calling lead agent is rejected as MISSING_LEAD', async (t) => {
+  const h = fixture()
+  t.after(() => h.delivery.dispose())
+  await assert.rejects(
+    h.delivery.schedule({ ...h.exec, agent: undefined }, h.result),
+    (error) => error.code === 'MISSING_LEAD',
+  )
+  assert.equal(h.conclusions(), 0)
+})
+
+test('a call id without a matching tool call is rejected before any conclusion', async (t) => {
+  const h = fixture()
+  t.after(() => h.delivery.dispose())
+  await assert.rejects(
+    h.delivery.schedule({ ...h.exec, callId: 'call-unknown' }, h.result),
+    (error) => error.code === 'EXECUTOR_CALL_NOT_FOUND',
+  )
+  assert.equal(h.conclusions(), 0)
+})
+
+test('a failed finalize rolls the record back so a later attempt still delivers once', async (t) => {
+  const h = fixture('rollback answer')
+  t.after(() => h.delivery.dispose())
+  await h.delivery.schedule(h.exec, h.result)
+  acceptTool(h)
+  const append = h.session.append
+  const failure = new Error('session append refused')
+  let failNext = true
+  h.session.append = function (...args) {
+    if (failNext) {
+      failNext = false
+      throw failure
+    }
+    return append.apply(this, args)
+  }
+  await assert.rejects(
+    h.listeners.stopping[0]({
+      agent: h.agent,
+      turn: 3,
+      signal: h.exec.signal,
+    }),
+    (error) => error === failure,
+  )
+  assert.equal(h.events.filter((event) => event.type === 'assistant/message').length, 0)
+  await h.listeners.stopping[0]({
+    agent: h.agent,
+    turn: 3,
+    signal: h.exec.signal,
+  })
+  const answers = h.events.filter((event) => event.type === 'assistant/message')
+  assert.equal(answers.length, 1)
+  assert.equal(answers[0].data.message.content[0].text, 'rollback answer')
+  h.session.append = append
+})
+
+test('a missing or non-model answer source is rejected as EXECUTOR_SOURCE_MISSING', async (t) => {
+  for (const source of [undefined, { kind: 'tool' }]) {
+    const h = fixture()
+    t.after(() => h.delivery.dispose())
+    await assert.rejects(
+      h.delivery.schedule(h.exec, { ...h.result, source }),
+      (error) => error.code === 'EXECUTOR_SOURCE_MISSING',
+    )
+    assert.equal(h.conclusions(), 0)
+  }
+})

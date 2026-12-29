@@ -391,20 +391,13 @@ test('accepted continuation abort interrupts the same child and rejects without 
 
 test('runtime unload interrupts an accepted offline continuation without generic agent resume', async () => {
   const accepted = deferred()
-  let disposed = 0
-  let resumed = 0
   let interrupted = 0
   const ctx = baseContext({
     agents: {
       get: () => undefined,
+      // The offline path must never fall back to generic agent resume.
       resume: async () => {
-        resumed += 1
-        return {
-          agent: {},
-          dispose: async () => {
-            disposed += 1
-          },
-        }
+        throw new Error('generic resume must not be used')
       },
       turnBoundaryOf: () => ({ lastTurn: 1 }),
     },
@@ -426,10 +419,12 @@ test('runtime unload interrupts an accepted offline continuation without generic
     signal: new AbortController().signal,
   })
   await accepted.promise
+  // `continue` sets `waiter.accepted` only after sendMessage resolves, so let
+  // that continuation run before dispose() reads the flag.
   await Promise.resolve()
   await runtime.dispose()
   await assert.rejects(pending, (error) => error.name === 'AbortError')
-  assert.deepEqual([resumed, disposed, interrupted], [0, 0, 1])
+  assert.equal(interrupted, 1)
   await assert.rejects(
     runtime.continue({
       parent,
@@ -443,12 +438,11 @@ test('runtime unload interrupts an accepted offline continuation without generic
 
 test('offline continuation derives the next turn from a read-only session query', async () => {
   const accepted = deferred()
-  let resumed = 0
   const ctx = baseContext({
     agents: {
       get: () => undefined,
+      // A read-only session query is enough here; generic resume is forbidden.
       resume: async () => {
-        resumed += 1
         throw new Error('generic resume must not be used')
       },
       turnBoundaryOf: () => ({ lastTurn: 1 }),
@@ -501,7 +495,6 @@ test('offline continuation derives the next turn from a read-only session query'
     { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } },
   )
   assert.equal((await pending).text, 'offline continued')
-  assert.equal(resumed, 0)
 })
 
 test('offline continuation derives an unfinished persisted turn', {
@@ -553,4 +546,89 @@ test('offline continuation derives an unfinished persisted turn', {
     { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
   )
   assert.equal((await pending).text, 'offline open-turn answer')
+})
+
+test('a second continuation for a child with a pending one is rejected as CHILD_BUSY', async () => {
+  const { runtime, pending } = await pendingContinuation()
+  await assert.rejects(
+    runtime.continue({
+      parent,
+      childId: 'child-1',
+      prompt: 'second',
+      signal: new AbortController().signal,
+    }),
+    (error) => error.code === 'CHILD_BUSY' && error.childId === 'child-1',
+  )
+  completeTurn(runtime, 'first answer')
+  assert.equal((await pending).text, 'first answer')
+})
+
+test('a failed steer rejects with the original error and leaves the child usable', async () => {
+  const accepted = deferred()
+  const sentError = new Error('sendMessage refused')
+  let attempts = 0
+  const ctx = continuationContext(
+    async () => {
+      attempts += 1
+      if (attempts === 1) throw sentError
+      accepted.resolve()
+      return 'message-1'
+    },
+    () => {},
+  )
+  const runtime = new ChildRuntime(ctx)
+  await assert.rejects(
+    runtime.continue({
+      parent,
+      childId: 'child-1',
+      prompt: 'first',
+      signal: new AbortController().signal,
+    }),
+    (error) => error === sentError,
+  )
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'second',
+    signal: new AbortController().signal,
+  })
+  await accepted.promise
+  completeTurn(runtime, 'recovered answer')
+  assert.equal((await pending).text, 'recovered answer')
+})
+
+test('persistent activations are tracked once and never untracked', async () => {
+  const tracked = []
+  const untracked = []
+  const h = activationContext([{ type: 'text', text: 'done' }])
+  const runtime = new ChildRuntime(h.ctx, {
+    trackChild: async (spec) => {
+      tracked.push(spec)
+    },
+    untrackChild: async (spec) => {
+      untracked.push(spec)
+    },
+  })
+  await runtime.run(runSpec({ persistent: true }))
+  assert.deepEqual(tracked, [{ parent, childId: 'child-1', persistent: true }])
+  assert.equal(untracked.length, 0)
+  assert.equal(h.disposed(), 1)
+})
+
+test('non-persistent activations are tracked and untracked exactly once', async () => {
+  const tracked = []
+  const untracked = []
+  const h = activationContext([{ type: 'text', text: 'done' }])
+  const runtime = new ChildRuntime(h.ctx, {
+    trackChild: async (spec) => {
+      tracked.push(spec)
+    },
+    untrackChild: async (spec) => {
+      untracked.push(spec)
+    },
+  })
+  await runtime.run(runSpec())
+  assert.deepEqual(tracked, [{ parent, childId: 'child-1', persistent: false }])
+  assert.deepEqual(untracked, [{ childId: 'child-1' }])
+  assert.equal(h.disposed(), 1)
 })
