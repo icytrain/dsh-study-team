@@ -3,18 +3,25 @@
  *
  * Pure module. Rebuilds previous lead turns from the original Session events.
  *
- * Normalised event input (the lead runtime adapts DSH session records to this shape):
- *   { type: 'turn/start', turnId, seq? }
- *   { type: 'turn/end',   turnId, status }           status: completed | aborted | error | ...
- *   { type: 'user/message',      turnId, text, at? } real learner message
- *   { type: 'assistant/message', turnId, text, at?, part?: 'text'|'thinking' }
+ * Normalised event input (the lead runtime adapts real DSH session records to
+ * this shape in context/session-events.js):
+ *   { type: 'turn/start', turnId, at, seq? }
+ *   { type: 'turn/end',   turnId, status, at }       status: completed | aborted | error | ...
+ *   { type: 'user/message',      turnId, content, synthetic, at }
+ *   { type: 'assistant/message', turnId, content, synthetic, at }
+ *   { type: <original>,          synthetic: true, at } any other record type
  *
- * `text` may be a string or an array of blocks [{ type: 'text', text }, { type: 'thinking' }, ...].
+ * `content` (also accepted as the `text` alias) may be a string or an array of
+ * blocks [{ type: 'text', text }, { type: 'thinking' }, ...].
  * Events are skipped when they are any of:
  *   - a type in EXCLUDED_TYPES (injections, reminders, replacement, compaction summary, tools);
- *   - marked `synthetic: true`, or with a `source` other than a real one
+ *   - marked `synthetic: true`, the adapter's marker for injected or non-model
+ *     output, or carrying a `source` outside the real ones
  *     (e.g. 'injection' | 'system' | 'skill' | 'tool' | 'compaction' | 'replacement');
  *   - thinking blocks / parts, tool_call / tool_result blocks.
+ *
+ * A direct caller of this pure module can express the same distinction with
+ * `part` and `source` instead of `synthetic`.
  */
 
 export const EXCLUDED_TYPES = Object.freeze([
