@@ -78,7 +78,8 @@ test('track and hot downgrade update sandbox, preserve never, and reconcile extr
     type: 'sandbox/mode',
     data: { mode: 'read-only' },
   })
-  await Promise.resolve()
+  // The child reconciliation has no awaits of its own, so the override is
+  // already in place; the event only starts the fire-and-forget lead pass.
   assert.equal(h.ctx.sandboxPolicy.overrideOf(child.session), 'read-only')
   assert.equal(child.session.events.filter((event) => event.type === 'approval/policy').length, 1)
   await reconciler.dispose()

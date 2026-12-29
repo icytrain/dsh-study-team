@@ -89,7 +89,6 @@ test('--notes prints the section of a released version', async (t) => {
   // Only the released section: the groups under it, without its heading and
   // date, and without the older version that follows.
   assert.equal(run.stdout, '### 修复\n\n- 沙盒里的一条修复说明。\n')
-  assert.ok(!run.stdout.includes('1.2.3'), 'the notes of one version exclude the next')
 })
 
 test('the unreleased section must have content', async (t) => {

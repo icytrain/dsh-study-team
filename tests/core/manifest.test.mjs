@@ -191,7 +191,6 @@ test('every preset has the native root allowlist for its role', () => {
     assert.ok(row, `${preset} must mount a native root registry`)
     const allowed = allowList(row)
     assert.deepEqual(allowed, expected, `${preset} allowlist drifted`)
-    assert.ok(!allowed.includes('cua_run_code'), `${preset} must not allow cua_run_code`)
   }
 })
 

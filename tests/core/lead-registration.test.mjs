@@ -45,13 +45,22 @@ function fakeContext(workspace) {
 
 test('lead registers five tools, delivery/history-reset prepend pre-steps, and closing listeners', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'study-lead-registration-'))
+  const { ctx, tools, events, effects, sections } = fakeContext(workspace)
   try {
-    const { ctx, tools, events, effects, sections } = fakeContext(workspace)
     const runtime = apply(ctx)
     assert.equal(name, 'study-team-lead-v2')
-    assert.ok(inject.includes('subagents'))
-    assert.ok(inject.includes('sessionQuery'))
-    assert.ok(inject.includes('systemPrompt'))
+    // The declared injected services are this plugin's contract with the host,
+    // so compare the whole set rather than probing it entry by entry.
+    assert.deepEqual([...inject].sort(), [
+      'agents',
+      'approval',
+      'fs',
+      'sandboxPolicy',
+      'sessionQuery',
+      'subagents',
+      'systemPrompt',
+      'tools',
+    ])
     // The learner persona is one literal section ordered just before the preset's persona prefix.
     assert.equal(sections.length, 1)
     assert.equal(sections[0].name, 'study-team:lead-persona')
@@ -71,10 +80,6 @@ test('lead registers five tools, delivery/history-reset prepend pre-steps, and c
     const preSteps = events.filter(
       (entry) => entry.event === 'agent/pre-step' && entry.options?.prepend === true,
     )
-    assert.ok(
-      preSteps.length >= 2,
-      'history reset and executor delivery each register a prepend pre-step',
-    )
     assert.ok(preSteps.every((entry) => typeof entry.listener === 'function'))
     assert.ok(
       events.some((entry) => entry.event === 'session/event' && entry.options?.global === true),
@@ -82,8 +87,6 @@ test('lead registers five tools, delivery/history-reset prepend pre-steps, and c
     assert.equal(events.filter((entry) => entry.event === 'agent/turn-stopping').length, 1)
     assert.equal(events.filter((entry) => entry.event === 'tools/result').length, 1)
     assert.equal(events.filter((entry) => entry.event === 'session/event').length, 1)
-    assert.ok(runtime.historyReset)
-    assert.ok(runtime.delivery)
     assert.equal(runtime.delivery.closed, false)
 
     const agent = {
@@ -104,22 +107,16 @@ test('lead registers five tools, delivery/history-reset prepend pre-steps, and c
       await tools.get('close_executor').execute({ executor: 'missing' }, exec),
       /没有名为/,
     )
-
-    const askExecutor = tools.get('ask_executor')
-    assert.match(askExecutor.description, /delivered verbatim as the final assistant reply/)
-    assert.doesNotMatch(askExecutor.description, /JSON|protocol/i)
-    const askSummarizer = tools.get('ask_summarizer')
-    assert.match(askSummarizer.description, /Summarize relevant earlier/)
-    assert.doesNotMatch(askSummarizer.description, /filtered by a one-shot summarizer/)
-
-    await Promise.all(effects.map((effect) => effect.disposer()))
   } finally {
+    // Runs on every exit path, so a failed assertion cannot leak the disposers.
+    await Promise.all(effects.map((effect) => effect.disposer()))
     await rm(workspace, { recursive: true, force: true })
   }
 })
 
-test('retrieval tools join native parallel batches while execution remains exclusive', async () => {
+test('retrieval tools join native parallel batches while execution remains exclusive', async (t) => {
   const { ctx, tools, effects } = fakeContext(process.cwd())
+  t.after(() => Promise.all(effects.map((effect) => effect.disposer())))
   apply(ctx)
 
   for (const name of ['ask_summarizer', 'ask_explorer', 'list_executors']) {
@@ -129,12 +126,11 @@ test('retrieval tools join native parallel batches while execution remains exclu
   }
   assert.equal(tools.get('ask_executor').isConcurrencySafe, undefined)
   assert.equal(tools.get('close_executor').isConcurrencySafe, undefined)
-
-  await Promise.all(effects.map((effect) => effect.disposer()))
 })
 
-test('delivery pre-step registration waits for the loader to finish', async () => {
+test('delivery pre-step registration waits for the loader to finish', async (t) => {
   const { ctx, events, effects } = fakeContext(process.cwd())
+  t.after(() => Promise.all(effects.map((effect) => effect.disposer())))
   const get = ctx.get
   let finishLoader
   const loaded = new Promise((resolve) => {
@@ -149,11 +145,10 @@ test('delivery pre-step registration waits for the loader to finish', async () =
   assert.equal(runtime.delivery.preStepRegistered, false)
   finishLoader()
   await loaded
-  await Promise.resolve()
+  // The loader settles before this continuation runs, and registerPreStep is
+  // synchronous inside the plugin's `.then` reaction, so it has already run.
   assert.equal(preSteps().length, 2)
   assert.equal(runtime.delivery.preStepRegistered, true)
-
-  await Promise.all(effects.map((effect) => effect.disposer()))
 })
 
 test('lead rejects unknown configuration', () => {

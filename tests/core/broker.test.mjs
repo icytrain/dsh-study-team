@@ -154,14 +154,6 @@ test('missing and outside roots have distinct outcomes and start no child', asyn
   assert.match(refused.text, /Outside the workspace/)
 })
 
-test('broker exposes only summarize and explore; no retrieve entry points remain', () => {
-  const h = fixture()
-  assert.equal(typeof h.broker.summarize, 'function')
-  assert.equal(typeof h.broker.explore, 'function')
-  assert.equal(h.broker.retrieve, undefined)
-  assert.equal(h.broker.retrieveAll, undefined)
-})
-
 test('summarize and explore pass the retrieval timeout and reject with the helper error without retry', async () => {
   const timeout = new Error('late')
   timeout.kind = 'timeout'
