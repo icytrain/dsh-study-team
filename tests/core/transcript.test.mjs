@@ -70,6 +70,49 @@ test('excludes the current turn', () => {
   assert.equal(buildTranscript(events, { currentTurnId: null }).turns.length, 2)
 })
 
+test('a current turn id matches whether the stream spells it as a number or as a string', () => {
+  const events = [
+    S(1),
+    U(1, 'earlier question'),
+    A(1, 'earlier answer'),
+    E(1, 'completed'),
+    S(2),
+    U(2, 'the question being asked right now'),
+  ]
+  const asString = buildTranscript(events, { currentTurnId: '2' })
+  assert.deepEqual(asString, buildTranscript(events, { currentTurnId: 2 }))
+  assert.deepEqual(asString.turns, [
+    {
+      id: 1,
+      status: 'completed',
+      userMessages: ['earlier question'],
+      finalReply: 'earlier answer',
+    },
+  ])
+})
+
+test('a current turn id missing from the log never leaks the still-open turn', () => {
+  const events = [
+    S('t1'),
+    U('t1', 'earlier unanswered question'),
+    E('t1', 'aborted'),
+    S('t2'),
+    U('t2', 'the question being asked right now'),
+  ]
+  const unknown = { currentTurnId: 'not-in-the-log' }
+  assert.deepEqual(buildTranscript(events, unknown).turns, [])
+  assert.equal(formatTranscript(buildTranscript(events, unknown)), '(no earlier turns)')
+  // The unanswered turn before it stays on the lead's surface instead.
+  assert.deepEqual(
+    findCarriedTurns(events, unknown).map((turn) => turn.id),
+    ['t1'],
+  )
+  assert.deepEqual(
+    findCarriedTurns(events, { currentTurnId: 't2' }).map((turn) => turn.id),
+    ['t1'],
+  )
+})
+
 test('aborted turn: user message only, no partial reply, no character limit', () => {
   const long = '问'.repeat(50000)
   const events = [S('t1'), U('t1', long), A('t1', '部分的未交付回复'), E('t1', 'aborted')]

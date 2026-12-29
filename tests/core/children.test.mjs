@@ -16,6 +16,9 @@ function baseContext(overrides = {}) {
 
 const parent = { id: 'lead' }
 
+/** One event-loop turn: enough for an unhandled rejection to be reported. */
+const immediate = () => new Promise((resolve) => setImmediate(resolve))
+
 test('initial completed result returns text and disposes exactly once', async () => {
   let disposed = 0
   const ctx = baseContext({
@@ -387,6 +390,68 @@ test('accepted continuation abort interrupts the same child and rejects without 
   assert.equal(interruptions.length, 1)
   assert.equal(interruptions[0].childId, 'child-1')
   assert.equal(interruptions[0].authority.agent, parent)
+})
+
+test('an abort while the steer is still in flight never leaves a floating rejection', async () => {
+  const started = deferred()
+  const admitted = deferred()
+  const interruptions = []
+  const ctx = continuationContext(
+    async () => {
+      started.resolve()
+      await admitted.promise
+      return 'message-1'
+    },
+    (childId) => interruptions.push(childId),
+  )
+  const runtime = new ChildRuntime(ctx)
+  const controller = new AbortController()
+  const pending = runtime.continue({
+    parent,
+    childId: 'child-1',
+    prompt: 'next',
+    signal: controller.signal,
+  })
+  await started.promise
+  controller.abort()
+  // The rejection has no handler until `sendMessage` settles, so it only stays
+  // quiet if one is attached before the runtime's unhandled-rejection check runs.
+  await immediate()
+  admitted.resolve()
+  await assert.rejects(pending, (error) => error.name === 'AbortError')
+  // The steer was admitted before the cancellation was noticed, so the child is
+  // interrupted once admission completes, exactly as the accepted-abort case above.
+  assert.deepEqual(interruptions, ['child-1'])
+})
+
+test('an abort while the activation is still tracked never leaves a floating rejection', async () => {
+  const started = deferred()
+  const tracked = deferred()
+  let disposed = 0
+  const ctx = baseContext({
+    subagents: {
+      startActivation: async () => {
+        started.resolve()
+        return {
+          childId: 'child-1',
+          result: new Promise(() => {}),
+          dispose: async () => {
+            disposed += 1
+          },
+        }
+      },
+    },
+  })
+  const runtime = new ChildRuntime(ctx, { trackChild: () => tracked.promise })
+  const controller = new AbortController()
+  const pending = runtime.run(runSpec({ signal: controller.signal }))
+  await started.promise
+  await immediate() // let `run` create the cancellation race and reach `trackChild`
+  controller.abort()
+  await immediate()
+  tracked.resolve()
+  await assert.rejects(pending, (error) => error.name === 'AbortError')
+  assert.equal(disposed, 1)
 })
 
 test('runtime unload interrupts an accepted offline continuation without generic agent resume', async () => {

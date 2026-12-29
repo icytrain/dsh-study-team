@@ -94,6 +94,9 @@ export class ChildRuntime {
         requestDispose.abortListener = abort
       })
       const resultPromise = Promise.race([activation.result, cancellation])
+      // The consumer below is reached only after `trackChild`, so an abort that
+      // lands inside that await must not surface as an unhandled rejection.
+      void resultPromise.catch(() => {})
       this.assertOpen()
       const record = {
         activation,
@@ -211,6 +214,9 @@ export class ChildRuntime {
         reject,
       }
     })
+    // The consumer below is reached only after `sendMessage` settles, so an abort
+    // or unload inside that await must not surface as an unhandled rejection.
+    void answer.catch(() => {})
     this.waiters.set(spec.childId, waiter)
     this.folds.set(spec.childId, { turn: expectedTurn, reply: '' })
 

@@ -77,9 +77,9 @@ function isReal(event) {
 
 /**
  * @param {Array<object>} events
- * @param {{ currentTurnId?: string|null }} [options]
+ * @param {{ currentTurnId?: string|number|null }} [options]
  *   When `currentTurnId` is omitted, a trailing turn without `turn/end` is treated as the current turn.
- * @returns {{ turns: Array<{ id: string|null, status: string, userMessages: string[], finalReply: string|null, at?: unknown }> }}
+ * @returns {{ turns: Array<{ id: string|number|null, status: string, userMessages: string[], finalReply: string|null, at?: unknown }> }}
  */
 export function buildTranscript(events, { currentTurnId = undefined } = {}) {
   const { kept } = splitCarriedTurns(collectTurns(events), currentTurnId)
@@ -99,7 +99,8 @@ export function buildTranscript(events, { currentTurnId = undefined } = {}) {
 
 /**
  * Collect the raw turn records of a normalised event stream, in order.
- * Each has `{ id, status, startSeq?, at?, userMessages, lastAssistantText }`.
+ * Each has `{ id, status, startSeq?, at?, userMessages, lastAssistantText }`,
+ * and `id` keeps whatever spelling the stream used (`string`, `number` or null).
  */
 function collectTurns(events) {
   const turns = []
@@ -167,16 +168,27 @@ const isTransparent = (turn) =>
  * current turn, transparent turns skipped. It stops at the first answered
  * turn: unanswered turns before that one go back to the summarizer.
  *
+ * @param {Array<object>} turns Raw turn records, see `collectTurns`.
+ * @param {string|number|null} [currentTurnId]
+ *   `undefined` treats a trailing turn without `turn/end` as the current one;
+ *   `null` states that there is no current turn, so every recorded turn is
+ *   history; any other value selects that turn by id and falls back to the
+ *   trailing open turn when the stream does not name it.
  * @returns {{ current: object|null, carried: object[], kept: object[] }}
  *   `carried` is chronological; `kept` excludes the current turn and the run.
  */
 export function splitCarriedTurns(turns, currentTurnId = undefined) {
   const list = Array.isArray(turns) ? turns : []
+  const openTrailing = list.length > 0 && list.at(-1).status === 'incomplete' ? list.length - 1 : -1
   let index = -1
   if (currentTurnId === undefined) {
-    if (list.length && list.at(-1).status === 'incomplete') index = list.length - 1
+    index = openTrailing
   } else if (currentTurnId !== null) {
-    index = list.findIndex((t) => t.id === currentTurnId)
+    // The stream may spell the id as a number while a caller passes a string, or
+    // the log may not name the current turn yet. Either way a still-open turn
+    // must never be reported as earlier history, so fall back to the trailing one.
+    index = list.findIndex((turn) => turn.id !== null && String(turn.id) === String(currentTurnId))
+    if (index < 0) index = openTrailing
   }
   if (index < 0) {
     return { current: null, carried: [], kept: list.filter((turn) => !isTransparent(turn)) }
