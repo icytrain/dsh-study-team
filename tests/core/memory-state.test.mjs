@@ -78,8 +78,6 @@ test('consecutive aborts accumulate in order, including several messages in one 
     pending.map((entry) => entry.text),
     ['问题一', '问题二a', '问题二b', '问题三'],
   )
-  // No status assertion here: listPending only returns entries that passed
-  // validateEntry, which rejects any status other than 'pending'.
 })
 
 test('pending messages are isolated by lead session', async (t) => {

@@ -80,6 +80,8 @@ test('lead registers five tools, delivery/history-reset prepend pre-steps, and c
     const preSteps = events.filter(
       (entry) => entry.event === 'agent/pre-step' && entry.options?.prepend === true,
     )
+    // One for history reset and one for executor delivery, both prepend.
+    assert.equal(preSteps.length, 2)
     assert.ok(preSteps.every((entry) => typeof entry.listener === 'function'))
     assert.ok(
       events.some((entry) => entry.event === 'session/event' && entry.options?.global === true),
